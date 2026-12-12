@@ -89,6 +89,9 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 
 ### 변경 내역
 
+**1.1.3** (2026-12-12)
+- **Steam 게임에서 패드가 아예 듣지 않던 문제 수정.** 가상 Steam Deck 연결(usbip)이 끊겼다가 다시 붙으면, OnePad가 Steam이 컨트롤러를 다시 잡은 것을 알아채지 못했습니다. 그래서 Steam 게임이 앞에 있어도 입력을 Steam으로 넘기지 않았고, 실제 패드는 게임 중이라 숨겨져 있어서 게임에 입력이 하나도 들어가지 않았습니다. 이제 가상 컨트롤러가 빠질 때마다 이전 상태를 지우므로, 다시 붙으면 바로 Steam으로 넘어갑니다. 1.1.2에서는 OnePad를 다시 시작하면 풀렸습니다.
+
 **1.1.2** (2026-11-22)
 - 제3자 고지 추가: Steam Deck 디스크립터와 feature report 스텁이 따르는 [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro)의 MIT 저작권·허가 고지를 저장소(`THIRD-PARTY-NOTICES.txt`)와 설치 폴더에 넣었습니다. 기능 변경은 없습니다.
 
@@ -193,6 +196,9 @@ Requirements: Windows 11, abxylute 3D One (controller VID 2993 / PID 0012), Stea
 Full key reference (Korean): [docs/설계-설정.md](docs/설계-설정.md). Reinstall guide and pitfalls (Korean): [docs/재설치-가이드.md](docs/재설치-가이드.md).
 
 ### Changelog
+
+**1.1.3** (2026-12-12)
+- **Fixed no pad input at all in Steam games.** When the virtual Steam Deck connection (usbip) dropped and came back, OnePad did not notice that Steam claimed the controller again. Input was then not handed to Steam even with a Steam game in front, while the real pad stayed hidden during the game, so the game got no input. The previous claim is now forgotten whenever the virtual controller is unplugged, so input goes to Steam again as soon as it is back. On 1.1.2, restarting OnePad cleared it.
 
 **1.1.2** (2026-11-22)
 - Third-party notice added: the MIT copyright and permission notice of [HIDMaestro](https://github.com/hifihedgehog/HIDMaestro), whose Steam Deck profile the descriptor and feature-report stubs follow, now ships in the repository (`THIRD-PARTY-NOTICES.txt`) and in the install folder. No functional change.
