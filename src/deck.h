@@ -47,6 +47,9 @@ public:
     }
 
     bool Claimed() const { return claimed_; }
+    // Forget the host's claim when the virtual controller is unplugged: after the next attach Steam claims it
+    // again (0x81 every 3 s) and that must reach the app as a change, or input stays off Steam (2026-12-12).
+    void ResetClaim() { claimed_ = false; }
 
     // Called per vendor report (~125 Hz) with the latest controller state.
     // When false, the frame carries buttons/sticks/triggers only: pads, grips and IMU stay with OnePad's own engine

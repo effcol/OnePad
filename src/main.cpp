@@ -131,7 +131,7 @@ private:
                 if (++timerTicks_ % 4 == 0) UpdateTip();
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
                 if (!vendor_.Present() && deckAttached_ && detachDueTick_ && GetTickCount64() >= detachDueTick_) { detachDueTick_ = 0; LOGI("deck: controller absent for %d s, unplugging virtual controller", cfg_.deck.detachDelaySec); DetachDeck(); }
-                if (deckAttached_ && timerTicks_ % 60 == 0 && !DeckEnumerated()) { LOGW("deck: health check: attached but not enumerated, recovering"); deckAttached_ = false; AttachDeck(); }
+                if (deckAttached_ && timerTicks_ % 60 == 0 && !DeckEnumerated()) { LOGW("deck: health check: attached but not enumerated, recovering"); deckAttached_ = false; deck_.ResetClaim(); AttachDeck(); }
                 return 0;
             case WM_CLOSE: case WM_QUERYENDSESSION: if (m == WM_QUERYENDSESSION) { Shutdown(); return TRUE; } PostQuitMessage(0); return 0;
             case WM_DESTROY: PostQuitMessage(0); return 0;
@@ -453,13 +453,13 @@ private:
         if (!deckRunning_ || !cfg_.deck.autoAttach || !deckAttached_) return;
         RunUsbip(cfg_.deck.detachArgs, 8000);          // proper plug-out first ...
         RunUsbip(cfg_.deck.stopAttemptsArgs, 8000);    // ... then make sure the vhci will not retry against us
-        deckAttached_ = false; deckClaimed_ = false; ApplyEnabled();
+        deckAttached_ = false; deckClaimed_ = false; deck_.ResetClaim(); ApplyEnabled();
     }
     void StopDeck() {
         if (!deckRunning_) return;
         DetachDeck();          // plug out while the server is still answering, never the other way round
         usbip_.Stop();
-        deckRunning_ = false; deckClaimed_ = false; ApplyEnabled();
+        deckRunning_ = false; deckClaimed_ = false; deck_.ResetClaim(); ApplyEnabled();
     }
 
     // ---- firmware / device node management (main thread) ----
