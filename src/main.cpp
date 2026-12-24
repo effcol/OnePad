@@ -81,7 +81,7 @@ public:
             LOGE("SAPJoy_Create failed");
         }
         hidhide_.Locate(cfg_.hidhide.cli);
-        { std::vector<std::wstring> w; for (auto& a : cfg_.hidhide.directApps) w.push_back(Widen(a)); hidhide_.SetExtraApps(w); hidhide_.SetInverse(cfg_.hidhide.mode == "inverse", SteamExes()); }
+        { std::vector<std::wstring> w; for (auto& a : cfg_.hidhide.directApps) w.push_back(Widen(a)); hidhide_.SetExtraApps(w); hidhide_.SetSteamApps(SteamExes()); }
         UpdateCloak(true);
         if (cfg_.deck.enabled) StartDeck();
         // Self-registering logon autostart: the first run installs the Task Scheduler entry, nothing else to do by hand.
@@ -114,6 +114,7 @@ private:
                     devicePresent_ = true; lastApplied_ = FirmwareBackup(); keymapApplied_ = false; Backup();
                     if (!cfg_.enabled && PendingRestore()) RestoreFirmware();   // a previous exit could not reach the absent controller
                     Apply();
+                    hidhide_.WatchNodes(); // its Xbox side may come back as another instance
                     AttachDeck();          // the virtual Steam Deck exists only while the 3D One is connected
                     UpdateCloak(true); UpdateTip();
                 }
@@ -227,7 +228,11 @@ private:
         if (cfg_.deck.enabled) {
             std::wstring ds = usbip_.Attached() ? (deckClaimed_ ? Tr(L"   상태: Steam 점유 중 (변환 정지)", L"   Status: in use by Steam (translation paused)") : Tr(L"   상태: 연결됨, 변환 동작 중", L"   Status: connected, translation active")) : Tr(L"   상태: 가상 장치 미연결 (usbip-win2 설치/attach 필요)", L"   Status: virtual controller not connected (usbip-win2 installed / attached?)");
             AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS, ds.c_str());
-            AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hidhide_.Available() ? (hidhide_.Cloaked() ? Tr(L"   HidHide: 실제 Xbox 패드 숨김 중", L"   HidHide: real Xbox pad hidden") : Tr(L"   HidHide: 실제 Xbox 패드 보임", L"   HidHide: real Xbox pad visible")) : Tr(L"   HidHide 미설치 (Steam에서 패드 중복)", L"   HidHide not installed (Steam will see the pad twice)"));
+            const wchar_t* hs = !hidhide_.Available() ? Tr(L"   HidHide 미설치 (Steam에서 패드 중복)", L"   HidHide not installed (Steam will see the pad twice)")
+                              : !hidhide_.Cloaked() ? Tr(L"   HidHide: 실제 Xbox 패드 보임", L"   HidHide: real Xbox pad visible")
+                              : hidhide_.InverseActive() ? Tr(L"   HidHide: 실제 Xbox 패드를 Steam에서만 숨김", L"   HidHide: real Xbox pad hidden from Steam only")
+                              : Tr(L"   HidHide: 실제 Xbox 패드를 모든 앱에서 숨김", L"   HidHide: real Xbox pad hidden from every app");
+            AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hs);
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
@@ -336,6 +341,22 @@ private:
         size_t s = p.find_last_of(L'\\'); std::wstring base = s == std::wstring::npos ? p : p.substr(s + 1);
         return _wcsicmp(base.c_str(), L"steam.exe") == 0 || _wcsicmp(base.c_str(), L"steamwebhelper.exe") == 0;
     }
+    // Steam Big Picture in front: a Steam client window covering the whole monitor. Judged by geometry because its title is localized;
+    // a maximized library window is not Big Picture.
+    static bool ForegroundIsBigPicture() {
+        HWND fg = GetForegroundWindow(); if (!fg || IsZoomed(fg) || !ForegroundIsSteamClient()) return false;
+        MONITORINFO mi{}; mi.cbSize = sizeof mi; RECT r;
+        if (!GetWindowRect(fg, &r) || !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi)) return false;
+        return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
+    }
+    // Inverse mode hides the real pad from Steam only. While a Steam game runs or Big Picture is in front nobody else may read it either,
+    // or every press arrives twice: once from Steam and once from the pad. Held for a few seconds so that Big Picture -> game -> Big
+    // Picture is one stretch: each switch re-plugs the pad.
+    bool SteamOwnsInput() {
+        uint64_t now = GetTickCount64();
+        if (SteamGameRunning() || ForegroundIsBigPicture()) steamOwnsUntil_ = now + 5000;
+        return now < steamOwnsUntil_;
+    }
     // "Direct" apps ([hidhide] direct_apps): whitelisted in HidHide so they read the real Xbox pad themselves (lowest
     // latency, no Steam/OnePad hop). While one is in front nothing is sent to Steam and OnePad's own pad engine stays on.
     bool ForegroundIsDirectApp() {
@@ -401,17 +422,18 @@ private:
         }
         // 2. HidHide cloak: hides the real pad from games (not from Steam itself, which uses another path)
         if (!hidhide_.Available()) return;
-        // inverse mode: hidden from Steam only - except while a Steam game runs (RunningAppID != 0, also set for
-        // non-Steam shortcuts), when the game must not see the real pad next to Steam Input's virtual one (double input).
-        if (cfg_.hidhide.mode == "inverse" && hidhide_.Cloaked()) {
-            bool wantInv = !SteamGameRunning();
-            if (wantInv != hidhide_.InverseActive()) hidhide_.SwitchInverse(wantInv);
+        // inverse mode: hidden from Steam only - except while Steam owns the input (a game with RunningAppID != 0, also set for
+        // non-Steam shortcuts, or Big Picture), when nothing may see the real pad next to Steam's own output (double input).
+        if (cfg_.hidhide.mode == "inverse") {
+            bool wantInv = !SteamOwnsInput();
+            if (wantInv != hidhide_.InverseActive()) { hidhide_.SetSteamApps(SteamExes()); hidhide_.SwitchInverse(wantInv); }   // a Steam update may have moved its helper
         }
         bool want = WantHide(cfg_.hidhide.mode);
         // Startup with Steam running: never drop a cloak a previous instance left on just because the Deck is not attached yet
         // (Steam would adopt the real pad within a second and keep it until restarted).
         if (force && !want && ProcessRunning(L"steam.exe")) return;
         if (force || want != hidhide_.Cloaked()) hidhide_.SetCloak(want);
+        hidhide_.Tick();
     }
 
     void OnVendorState(const VendorState& s) {
@@ -597,6 +619,7 @@ private:
         LOGI("shutting down");
         engine_.SetEnabled(false);
         StopDeck();
+        if (cfg_.hidhide.mode == "inverse" && hidhide_.Cloaked()) hidhide_.SwitchInverse(true);   // without OnePad only Steam is kept away from the pad
         if (cfg_.hidhide.mode == "always" || cfg_.hidhide.mode == "inverse") LOGI("hidhide: mode=%s, cloak stays ON after exit (use --restore or --uninstall to lift it)", cfg_.hidhide.mode.c_str());
         else if (keepCloak_ && hidhide_.Cloaked() && ProcessRunning(L"steam.exe")) LOGI("hidhide: cloak kept ON across restart"); else hidhide_.Release();
         if (cfg_.restoreOnExit) RestoreFirmware();
@@ -609,7 +632,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false;
+    DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false; uint64_t steamOwnsUntil_ = 0;
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
     bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false;
