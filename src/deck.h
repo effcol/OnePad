@@ -147,12 +147,13 @@ private:
 
     int SetReport(uint8_t iface, uint8_t type, uint8_t id, const uint8_t* d, int n) {
         if (iface != 2) return 0;                       // keyboard/mouse LEDs etc: accept
-        if (type != 3 || n < 2) return 0;
+        if (type != 3 || n < 3) return 0;
         std::lock_guard<std::mutex> g(m_);
         lastSet_.assign(d, d + n); lastSet_.resize(64, 0);
         uint8_t cmd = d[0], len = d[1];
         // Steam repeats itself all the time (a keep-alive every 3 s, rumble and haptics while playing): log a message once, and again only when its content changes.
-        bool effects = cmd == 0x8F || cmd == 0xEA || cmd == 0xEB; auto& last = logged_[cmd]; news_ = last.empty() || (!effects && last != lastSet_);
+        bool effects = cmd == 0x8F || cmd == 0xEA || cmd == 0xEB; auto& last = logged_[cmd << 8 | (cmd == 0x87 ? d[2] : 0)];   // Steam alternates between settings (0x87): one entry for each
+        news_ = last.empty() || (!effects && last != lastSet_);
         if (news_ || Log::I().DebugOn()) {
             last = lastSet_; char hx[80]; int o = 0; for (int i = 0; i < n && i < 20 && o < 70; i++) o += snprintf(hx + o, sizeof hx - o, "%02x", d[i]);
             LOGI("deck: SET cmd=%02x len=%u [%s]", cmd, len, hx);
@@ -204,7 +205,7 @@ private:
     DeckConfig cfg_;
     std::mutex m_;
     std::atomic<bool> claimed_{false};
-    std::vector<uint8_t> lastSet_; std::map<uint8_t, std::vector<uint8_t>> logged_; bool news_ = true;
+    std::vector<uint8_t> lastSet_; std::map<int, std::vector<uint8_t>> logged_; bool news_ = true;
     uint32_t packet_ = 0; uint64_t buttons_ = 0, lastLogged_ = 0;
     int16_t lpadX_ = 0, lpadY_ = 0, rpadX_ = 0, rpadY_ = 0, lsX_ = 0, lsY_ = 0, rsX_ = 0, rsY_ = 0;
     uint16_t ltrig_ = 0, rtrig_ = 0, lpress_ = 0, rpress_ = 0;
