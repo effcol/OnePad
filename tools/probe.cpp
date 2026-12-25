@@ -7,6 +7,7 @@
 //   probe keymap L|R <src> <dst>    SAPJoyGamepadKey ids (M1=28, M2=32, L3=3, R3=8 ...)
 //   probe devmode L|R 0|1           0=gamepad(xinput) 1=kb/mouse(dinput)
 //   probe call <name> L|R [byte]    generic: Get* -> prints 16-byte out buffer, Set* -> sends byte
+//   probe light L|R [RRGGBB ...]  show the lights of one half; with colours: set them (the last one also for the rest), only if they can be read first
 //   probe dump <seconds>            print decoded vendor reports as they change
 #include <windows.h>
 #include <cfgmgr32.h>
@@ -131,6 +132,22 @@ static void Info() {
     }
 }
 
+typedef int (__stdcall *PFN_GetLight)(void*, uint8_t, uint8_t*, uint8_t*);        // count: room in the buffer in, number of lights out
+typedef int (__stdcall *PFN_SetLight)(void*, uint8_t, uint8_t, const uint8_t*);
+static int Light(const char* side, char** rgb, int count) {
+    void* d = g_dev.load(); uint8_t c[16 * 3] = {}, n = 16;
+    auto get = Fn<PFN_GetLight>("SAPJoyDevice_GetLightColor"); auto set = Fn<PFN_SetLight>("SAPJoyDevice_SetLightColor"); if (!get || !set) return 1;
+    auto show = [&](const char* what) {
+        n = 16; int st = get(d, SideId(side), &n, c); printf("%s(%s) -> %s lights=%u", what, side, StatusName(st), st < 0 ? 0 : n);
+        for (int i = 0; st >= 0 && i < n && i < 16; i++) printf(" %02X%02X%02X", c[3 * i], c[3 * i + 1], c[3 * i + 2]); printf("\n"); return st >= 0 && n > 0;
+    };
+    if (!show("GetLightColor") || !count) return 0;
+    if (n > 8) n = 8;
+    for (int i = 0; i < n; i++) { unsigned v = strtoul(rgb[i < count ? i : count - 1], nullptr, 16); c[3 * i] = (uint8_t)(v >> 16); c[3 * i + 1] = (uint8_t)(v >> 8); c[3 * i + 2] = (uint8_t)v; }
+    printf("SetLightColor(%s, %s%s) -> %s\n", side, rgb[0], count > 1 ? " ..." : "", StatusName(set(d, SideId(side), n, c)));
+    Sleep(100); show("readback"); return 0;
+}
+
 static int16_t BE16(const uint8_t* p) { return (int16_t)((p[0] << 8) | p[1]); }
 
 static void Dump(int seconds) {
@@ -240,7 +257,7 @@ static void Learn() {
 int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
     if (argc >= 2 && std::string(argv[1]) == "learn") { Learn(); return 0; }
-    if (argc < 2) { printf("usage: info | tpmode L|R n | tpstatus L|R on|off | keymap L|R src dst | devmode L|R n | call Name L|R [byte] | dump secs\n"); return 1; }
+    if (argc < 2) { printf("usage: info | tpmode L|R n | tpstatus L|R on|off | keymap L|R src dst | devmode L|R n | call Name L|R [byte] | light L|R [RRGGBB ...] | dump secs\n"); return 1; }
     std::string cmd = argv[1];
     if (cmd == "dump") { Dump(argc > 2 ? atoi(argv[2]) : 20); return 0; }
     if (!InitSdk()) return 2;
@@ -275,7 +292,8 @@ int main(int argc, char** argv) {
             uint8_t buf[16] = {}; int st = Fn<PFN_DevIdPtr>(name.c_str())(d, SideId(argv[3]), buf);
             printf("%s(%s) -> %s [", name.c_str(), argv[3], StatusName(st)); for (int i = 0; i < 16; i++) printf("%02X ", buf[i]); printf("]\n");
         }
-    } else printf("bad args\n");
+    } else if (cmd == "light" && argc >= 3) Light(argv[2], argv + 3, argc - 3);
+    else printf("bad args\n");
     Sleep(100);
     if (g_sapjoy) { int st = Fn<PFN_Release>("SAPJoy_Release")(g_sapjoy); printf("SAPJoy_Release -> %s\n", StatusName(st)); }
     return 0;

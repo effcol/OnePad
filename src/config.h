@@ -124,6 +124,7 @@ struct DeckConfig {
 };
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
+struct LightsConfig { bool windows = false; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
 // These are the defaults written when there is no onepad.ini. The installer copies config/onepad.ini instead: keep the two the same.
@@ -132,6 +133,7 @@ struct Config {
     DeckConfig deck;
     HidHideConfig hidhide;
     XboxHideConfig xbox;
+    LightsConfig lights;
     bool enabled = true;
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
     bool restoreOnExit = true;
@@ -283,6 +285,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     c.hidhide.graceSec = IniGetI(d, "hidhide", "grace_s", c.hidhide.graceSec);
     c.hidhide.directApps.clear();
     for (auto& a : Split(IniGet(d, "hidhide", "direct_apps", ""), ';')) { std::string t = Trim(a); if (!t.empty()) c.hidhide.directApps.push_back(t); }
+    c.lights.windows = IniGetB(d, "lights", "windows", c.lights.windows); c.lights.port = (uint16_t)IniGetI(d, "lights", "port", c.lights.port);
     c.xbox.mode = Lower(IniGet(d, "xbox", "hide", c.xbox.mode));
     c.deck.viewByte = IniGetI(d, "deck.buttons", "view_byte", c.deck.viewByte); c.deck.viewMask = (int)strtol(IniGet(d, "deck.buttons", "view_mask", "0x02").c_str(), nullptr, 0);
     c.deck.menuByte = IniGetI(d, "deck.buttons", "menu_byte", c.deck.menuByte); c.deck.menuMask = (int)strtol(IniGet(d, "deck.buttons", "menu_mask", "0x01").c_str(), nullptr, 0);
@@ -479,6 +482,13 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
            "While one is in front nothing is sent to Steam and only OnePad's own pad engine (mouse/click) runs. If the app is launched from Steam, turn Steam Input off for it in Steam.");
     w.Note("예: direct_apps=D:\\Ryujinx\\Ryujinx.exe;D:\\Dolphin Emulator\\Dolphin.exe", "e.g. direct_apps=D:\\Ryujinx\\Ryujinx.exe;D:\\Dolphin Emulator\\Dolphin.exe");
     w.Set("direct_apps", JoinApps(c.hidhide.directApps));
+    w.Gap();
+
+    w.Section("lights");
+    w.Note("1 = 컨트롤러 조명을 Windows 동적 조명 장치로 연결 (설정 > 개인 설정 > 동적 조명). 멈춰 있는 색만 적용되고 움직이는 효과(무지개, 숨쉬기)는 따라가지 않음",
+           "1 = make the controller lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting). Steady colours only, animated effects (rainbow, breathing) are not followed");
+    w.Set("windows", c.lights.windows);
+    w.Set("port", (int)c.lights.port);
     w.Gap();
 
     w.Section("xbox");

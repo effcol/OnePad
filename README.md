@@ -50,6 +50,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 자이로 → 마우스 (데스크톱, 선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 → 보정 | ✅ |
 | 왼쪽/오른쪽 컨트롤러의 배터리 잔량을 트레이 메뉴와 툴팁에 표시 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
+| 선택(실험적): 컨트롤러 조명을 Windows 동적 조명으로 제어 (트레이 메뉴, 기본 꺼짐). 펌웨어가 조명을 보고할 때만 동작하며 멈춰 있는 색만 적용 | 🧪 |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
 | 같은 문제가 있는 다른 SDL 프로그램용 실행기 `sdl-launch.exe` ([설정](#설정) 참고) | ✅ |
 | 선택: 가상 Steam Deck 컨트롤러를 Steam 실행 중에만 연결 (트레이 → "Steam 실행 중에만 연결", 기본 꺼짐). Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음 | ✅ |
@@ -165,6 +166,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Gyro → mouse on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro → Calibrate | ✅ |
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
+| Optional, experimental: controller lights set by Windows Dynamic Lighting (tray menu, off by default). Only if the firmware reports lights; steady colours only | 🧪 |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
 | Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |

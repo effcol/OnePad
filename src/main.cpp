@@ -6,6 +6,7 @@
 #include "output.h"
 #include "engine.h"
 #include "deck.h"
+#include "lights.h"
 #include "hidhide.h"
 #include "autostart.h"
 #include <shellapi.h>
@@ -24,7 +25,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -115,6 +116,7 @@ private:
                     devicePresent_ = true; lastApplied_ = FirmwareBackup(); keymapApplied_ = false; Backup();
                     if (!cfg_.enabled && PendingRestore()) RestoreFirmware();   // a previous exit could not reach the absent controller
                     Apply();
+                    lamps_.Again();
                     hidhide_.WatchNodes(); // its Xbox side may come back as another instance
                     AttachDeck();          // the virtual Steam Deck exists only while the 3D One is connected
                     UpdateCloak(true); UpdateTip();
@@ -133,7 +135,7 @@ private:
                 if (++cloakTicks_ % 4 == 0) UpdateCloak(false);
                 TrackForeground();
                 ApplyEnabled();   // foreground may have changed (game <-> desktop)
-                if (++timerTicks_ % 4 == 0) { FollowSteam(); UpdateTip(); }
+                if (++timerTicks_ % 4 == 0) { FollowSteam(); FollowLights(); UpdateTip(); }
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
                 if (!vendor_.Present() && deckAttached_ && detachDueTick_ && GetTickCount64() >= detachDueTick_) { detachDueTick_ = 0; LOGI("deck: controller absent for %d s, unplugging virtual controller", cfg_.deck.detachDelaySec); DetachDeck(); }
                 if (deckAttached_ && timerTicks_ % 60 == 0 && !DeckEnumerated()) { LOGW("deck: health check: attached but not enumerated, recovering"); deckAttached_ = false; deck_.ResetClaim(); AttachDeck(); }
@@ -271,6 +273,7 @@ private:
         AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
         AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
+        AppendMenuW(menu, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"컨트롤러 조명을 Windows에서 제어 (동적 조명)", L"Let Windows control the controller lights (Dynamic Lighting)"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
         AppendMenuW(lang, MF_STRING | (cfg_.language != "en" && cfg_.language != "ko" ? MF_CHECKED : 0), ID_LANG + 0, Tr(L"자동 (Windows 언어)", L"Auto (Windows language)"));
         AppendMenuW(lang, MF_STRING | (cfg_.language == "en" ? MF_CHECKED : 0), ID_LANG + 1, L"English");
@@ -308,6 +311,11 @@ private:
             cfg_.deck.steamOnly = !cfg_.deck.steamOnly; SaveConfig(cfgPath_, cfg_); LOGI("deck: connect only while Steam runs = %d", cfg_.deck.steamOnly ? 1 : 0);
             if (cfg_.deck.steamOnly && !ProcessRunning(L"steam.exe")) WaitForSteam(); else AttachDeck();
             UpdateTip(); return;
+        }
+        if (id == ID_LIGHTS) {
+            cfg_.lights.windows = !cfg_.lights.windows; SaveConfig(cfgPath_, cfg_); lightsLost_ = 0;
+            if (cfg_.lights.windows) FollowLights(); else StopLights();
+            return;
         }
         if (id == ID_REPORT) {   // through explorer.exe: it hands the page to the user's own browser, which must not run with OnePad's administrator rights
             ShellExecuteW(nullptr, L"open", L"explorer.exe", L"\"https://github.com/nautymac/OnePad/issues/new\"", nullptr, SW_SHOW); return;
@@ -529,13 +537,18 @@ private:
     }
 
     // ---- Steam Deck persona over USB/IP ----
-    bool RunUsbip(const std::string& args, DWORD timeoutMs = 15000) {
+    bool RunUsbip(const std::string& args, DWORD timeoutMs = 15000, std::string* out = nullptr) {
         std::wstring cmd = L"\"" + Widen(cfg_.deck.usbipExe) + L"\" " + Widen(args);
         if (GetFileAttributesW(Widen(cfg_.deck.usbipExe).c_str()) == INVALID_FILE_ATTRIBUTES) { LOGW("usbip.exe not found: %s (usbip-win2 not installed?)", cfg_.deck.usbipExe.c_str()); return false; }
         STARTUPINFOW si{}; si.cb = sizeof si; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_HIDE; PROCESS_INFORMATION pi{};
         std::vector<wchar_t> buf(cmd.begin(), cmd.end()); buf.push_back(0);
-        if (!CreateProcessW(nullptr, buf.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi)) { LOGE("usbip.exe launch failed %lu", GetLastError()); return false; }
+        HANDLE rd = nullptr, wr = nullptr; SECURITY_ATTRIBUTES sa{}; sa.nLength = sizeof sa; sa.bInheritHandle = TRUE;
+        if (out && CreatePipe(&rd, &wr, &sa, 0)) { SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0); si.dwFlags |= STARTF_USESTDHANDLES; si.hStdOutput = si.hStdError = wr; }
+        bool started = CreateProcessW(nullptr, buf.data(), nullptr, nullptr, wr != nullptr, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi) != 0;
+        if (wr) CloseHandle(wr);
+        if (!started) { LOGE("usbip.exe launch failed %lu", GetLastError()); if (rd) CloseHandle(rd); return false; }
         DWORD w = WaitForSingleObject(pi.hProcess, timeoutMs); DWORD code = 1; if (w == WAIT_OBJECT_0) GetExitCodeProcess(pi.hProcess, &code); else { TerminateProcess(pi.hProcess, 1); LOGW("usbip.exe timed out"); }
+        if (rd) { char b[256]; DWORD n; while (ReadFile(rd, b, sizeof b, &n, nullptr) && n) out->append(b, n); CloseHandle(rd); }   // a line or two: fits the pipe
         CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
         LOGI("usbip.exe %s -> exit %lu", args.c_str(), code);
         return code == 0;
@@ -594,6 +607,45 @@ private:
         DetachDeck();          // plug out while the server is still answering, never the other way round
         usbip_.Stop();
         deckRunning_ = false; deckClaimed_ = false; deckWaits_ = false; deck_.ResetClaim(); ApplyEnabled();
+    }
+
+    // ---- controller lights as a Windows lighting device, also over USB/IP, on a port of its own ----
+    std::string LightsAt() { return "--tcp-port " + std::to_string(cfg_.lights.port) + " attach -r 127.0.0.1 -b 1-2 "; }
+    // Every two seconds: plug it in while wanted. "detach --all" for the Deck takes it along, and the driver may bring it back by itself, so wait a moment.
+    void FollowLights() {
+        uint64_t now = GetTickCount64();
+        if (usbipLights_.Attached()) { lightsLost_ = now; return; }
+        lamps_.Released();
+        if (!cfg_.lights.windows || !vendor_.Present() || now < lightsLost_ + 10000) return;
+        lightsLost_ = now + 50000;   // next try in a minute, should this one fail
+        if (!lightsRunning_) {
+            for (int t = 0; t < 3; t++) {   // firmware reads fail now and then
+                ownLights_[0] = vendor_.GetLights(SapLeft); ownLights_[1] = vendor_.GetLights(SapRight);
+                if (!ownLights_[0].empty() && !ownLights_[1].empty()) break;
+                Sleep(40);
+            }
+            if (ownLights_[0].empty() && ownLights_[1].empty()) {
+                cfg_.lights.windows = false; SaveConfig(cfgPath_, cfg_);
+                Notify(Tr(L"이 컨트롤러는 제어할 수 있는 조명을 보고하지 않습니다.", L"This controller reports no lights that can be controlled.")); return;
+            }
+            lamps_.onColors = [this](const LampArray::Colors& c) {
+                size_t l = ownLights_[0].size();
+                vendor_.SetLights(SapLeft, c.empty() ? ownLights_[0] : LampArray::Colors(c.begin(), c.begin() + l));
+                vendor_.SetLights(SapRight, c.empty() ? ownLights_[1] : LampArray::Colors(c.begin() + l, c.end()));
+            };
+            if (!usbipLights_.Start(cfg_.lights.port, "1-2", lamps_.Model((int)ownLights_[0].size(), (int)ownLights_[1].size()))) return;
+            lamps_.Start(); lightsRunning_ = true;
+        }
+        RunUsbip(LightsAt() + "--stop", 8000);
+        std::string port; bool ok = RunUsbip(LightsAt() + "--terse", 15000, &port); lightsPort_ = ok ? atoi(port.c_str()) : 0;
+        LOGI("lights: Windows lighting device %s (hub port %d)", ok ? "plugged in" : "could not be plugged in", lightsPort_);
+    }
+    void StopLights() {
+        if (!lightsRunning_) return;
+        if (usbipLights_.Attached() && lightsPort_ > 0) RunUsbip("detach -p " + std::to_string(lightsPort_), 8000);
+        RunUsbip(LightsAt() + "--stop", 8000);
+        usbipLights_.Stop(); lamps_.Stop(); lightsRunning_ = false; lightsPort_ = 0;
+        vendor_.SetLights(SapLeft, ownLights_[0]); vendor_.SetLights(SapRight, ownLights_[1]);   // as they were
     }
 
     // ---- firmware / device node management (main thread) ----
@@ -712,6 +764,7 @@ private:
         LOGI("shutting down");
         engine_.SetEnabled(false);
         StopDeck();
+        StopLights();
         if (cfg_.hidhide.mode == "inverse" && hidhide_.Cloaked()) hidhide_.SwitchInverse(true);   // without OnePad only Steam is kept away from the pad
         if (cfg_.hidhide.mode == "always" || cfg_.hidhide.mode == "inverse") LOGI("hidhide: mode=%s, cloak stays ON after exit (use --restore or --uninstall to lift it)", cfg_.hidhide.mode.c_str());
         else if (keepCloak_ && hidhide_.Cloaked() && ProcessRunning(L"steam.exe")) LOGI("hidhide: cloak kept ON across restart"); else hidhide_.Release();
@@ -726,6 +779,7 @@ private:
     Engine engine_{out_};
     Vendor vendor_;
     DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
+    LampArray lamps_; UsbipServer usbipLights_; LampArray::Colors ownLights_[2]; bool lightsRunning_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;

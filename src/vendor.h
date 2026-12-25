@@ -34,6 +34,8 @@ struct VendorState {
 static_assert(sizeof(VendorState) == 59, "VendorState layout");
 #pragma pack(pop)
 
+struct Rgb { uint8_t r, g, b; bool operator==(const Rgb& o) const { return r == o.r && g == o.g && b == o.b; } };
+
 enum SapDeviceId : uint8_t { SapRx = 1, SapDongle = 2, SapLeft = 3, SapRight = 4 };
 enum SapTouchpadMode : uint8_t { TpNone = 0, TpTouchpad = 1, TpLeftStick = 2, TpRightStick = 3, TpWheel = 4 };
 enum SapKey : uint8_t { KeyL3 = 3, KeyR3 = 8, KeyM1 = 28, KeyM2 = 32 };
@@ -55,6 +57,7 @@ public:
         OP_FN(fnGetKeyMap_, "SAPJoyDevice_GetGamepadKeyMappingV1"); OP_FN(fnSetKeyMap_, "SAPJoyDevice_SetGamepadKeyMappingV1");
         OP_FN(fnGetVersion_, "SAPJoyDevice_GetVersion");
 #undef OP_FN
+        fnGetLight_ = (PfnGetLight)GetProcAddress(dll_, "SAPJoyDevice_GetLightColor"); fnSetLight_ = (PfnSetLight)GetProcAddress(dll_, "SAPJoyDevice_SetLightColor");   // optional
         return true;
     }
     bool Create(StateFn onState, DeviceFn onDevice) {
@@ -79,11 +82,25 @@ public:
     int SetTouchpadMode(uint8_t side, uint8_t mode) { int r = CallB(fnSetTpMode_, side, mode); LOGI("SetTouchpadMode side=%u mode=%u -> %d", side, mode, r); return r; }
     int GetTouchpadStatus(uint8_t side, uint8_t& status) { return Call(fnGetTpStatus_, side, &status); }
     int SetTouchpadStatus(uint8_t side, bool on) { int r = CallB(fnSetTpStatus_, side, on ? 2 : 1); LOGI("SetTouchpadStatus side=%u on=%d -> %d", side, on ? 1 : 0, r); return r; }
-    int GetKeyMap(uint8_t side, uint8_t src, uint8_t& dst) { void* d = dev_.load(); if (!d) return -10; return fnGetKeyMap_(d, side, src, &dst); }
-    int SetKeyMap(uint8_t side, uint8_t src, uint8_t dst) { void* d = dev_.load(); if (!d) return -10; int r = fnSetKeyMap_(d, side, src, dst); LOGI("SetKeyMap side=%u %u->%u -> %d", side, src, dst, r); return r; }
+    int GetKeyMap(uint8_t side, uint8_t src, uint8_t& dst) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); return fnGetKeyMap_(d, side, src, &dst); }
+    int SetKeyMap(uint8_t side, uint8_t src, uint8_t dst) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); int r = fnSetKeyMap_(d, side, src, dst); LOGI("SetKeyMap side=%u %u->%u -> %d", side, src, dst, r); return r; }
+    // Colours of one half's lights; as many as the firmware reports. Empty when it has none or does not know the command.
+    std::vector<Rgb> GetLights(uint8_t side) {
+        Rgb c[16] = {}; uint8_t n = 16; void* d = dev_.load(); if (!d || !fnGetLight_) return {};
+        std::lock_guard<std::mutex> g(io_); int r = fnGetLight_(d, side, &n, c);
+        std::string s; for (int i = 0; r >= 0 && i < std::min<int>(n, 16); i++) { char b[12]; snprintf(b, sizeof b, " %02x%02x%02x", c[i].r, c[i].g, c[i].b); s += b; }
+        LOGI("GetLightColor side=%u -> %d count=%u%s", side, r, r >= 0 ? n : 0, s.c_str());
+        return r < 0 ? std::vector<Rgb>() : std::vector<Rgb>(c, c + std::min<int>(n, 8));   // the SDK sets 8 at most
+    }
+    int SetLights(uint8_t side, const std::vector<Rgb>& c) {
+        void* d = dev_.load(); if (!d || !fnSetLight_ || c.empty()) return -10;
+        std::lock_guard<std::mutex> g(io_); int r = fnSetLight_(d, side, (uint8_t)c.size(), c.data());
+        LOGI("SetLightColor side=%u count=%zu first=%02x%02x%02x -> %d", side, c.size(), c[0].r, c[0].g, c[0].b, r); return r;
+    }
     std::string Version(uint8_t side) {
         struct V { uint8_t e[3], p[3]; uint32_t fw; uint8_t h[3]; } __attribute__((packed)) v{};
         void* d = dev_.load(); if (!d) return "?";
+        std::lock_guard<std::mutex> g(io_);
         if (fnGetVersion_(d, side, &v) < 0) return "?";
         char b[64]; snprintf(b, sizeof b, "%u.%u.%u.%u", v.fw & 0xFF, (v.fw >> 8) & 0xFF, (v.fw >> 16) & 0xFF, v.fw >> 24); return b;
     }
@@ -97,10 +114,12 @@ private:
     typedef int (__stdcall* PfnIdPtr)(void*, uint8_t, void*);
     typedef int (__stdcall* PfnIdByte)(void*, uint8_t, uint8_t);
     typedef int (__stdcall* PfnIdBytePtr)(void*, uint8_t, uint8_t, void*);
+    typedef int (__stdcall* PfnGetLight)(void*, uint8_t, uint8_t*, Rgb*);          // count: room in the buffer in, number of lights out
+    typedef int (__stdcall* PfnSetLight)(void*, uint8_t, uint8_t, const Rgb*);
     typedef int (__stdcall* PfnIdByteByte)(void*, uint8_t, uint8_t, uint8_t);
 
-    int Call(PfnIdPtr f, uint8_t side, void* out) { void* d = dev_.load(); if (!d) return -10; return f(d, side, out); }
-    int CallB(PfnIdByte f, uint8_t side, uint8_t v) { void* d = dev_.load(); if (!d) return -10; return f(d, side, v); }
+    int Call(PfnIdPtr f, uint8_t side, void* out) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); return f(d, side, out); }
+    int CallB(PfnIdByte f, uint8_t side, uint8_t v) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); return f(d, side, v); }
 
     static void __stdcall CbFirmware(void*, uint32_t, int, void*) {}
     static void __stdcall CbDevice(void* dev, int status, uint8_t id, void* ctx) {
@@ -120,6 +139,8 @@ private:
     PfnCreate fnCreate_ = nullptr; PfnRelease fnRelease_ = nullptr;
     PfnIdPtr fnGetTpMode_ = nullptr, fnGetTpStatus_ = nullptr, fnGetVersion_ = nullptr;
     PfnIdByte fnSetTpMode_ = nullptr, fnSetTpStatus_ = nullptr;
+    std::mutex io_;   // the lights are written from a thread of their own
+    PfnGetLight fnGetLight_ = nullptr; PfnSetLight fnSetLight_ = nullptr;
     PfnIdBytePtr fnGetKeyMap_ = nullptr; PfnIdByteByte fnSetKeyMap_ = nullptr;
 };
 
