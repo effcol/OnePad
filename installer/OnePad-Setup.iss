@@ -116,6 +116,7 @@ Name: "personal"; Description: "{cm:CompPersonal}"; Types: full
 Source: "{#Root}\bin\onepad.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#Root}\bin\probe.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#Root}\bin\azahar-launch.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
+Source: "{#Root}\bin\sdl-launch.exe"; DestDir: "{app}\bin"; Flags: ignoreversion
 Source: "{#Root}\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion

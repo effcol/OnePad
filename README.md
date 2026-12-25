@@ -51,6 +51,8 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 왼쪽/오른쪽 컨트롤러의 배터리 잔량을 트레이 메뉴와 툴팁에 표시 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
+| 같은 문제가 있는 다른 SDL 프로그램용 실행기 `sdl-launch.exe` ([설정](#설정) 참고) | ✅ |
+| 선택: 가상 Steam Deck 컨트롤러를 Steam 실행 중에만 연결 (트레이 → "Steam 실행 중에만 연결", 기본 꺼짐). Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음 | ✅ |
 | 3D One 단축키(선택, AutoHotkey v2 자동 설치): ① **Ctrl+F4 차단**: AstraDepth3D가 Ctrl+F4를 전역 종료 단축키로 잡아 두는데 geo-11 같은 3D 픽스 도구의 단축키와 겹치면 게임 중 앱이 꺼지므로 Ctrl+F4를 먼저 선점해 차단(다른 프로그램도 이 키를 받지 못하므로, geo-11에서 이 키를 쓰는 기능은 `d3dxdm.ini`에서 다른 키로 바꿀 것) ② **Alt 키 변경**(한국어 설치에서는 기본 켜짐): 오른쪽 Alt = 한/영 전환, 왼쪽 Alt+Shift = Alt+Tab (`%LOCALAPPDATA%\3D-One-Hotkeys\hotkeys.ini`의 `alt_keys=1`) | ✅ |
 | L5 / R5 백버튼 | ✖ 하드웨어에 없음 |
 | 트랙패드 물리 클릭·압력 클릭 | ✖ 탭으로 대체 |
@@ -88,6 +90,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 - 언어: 트레이 → **Language / 언어**(자동 / English / 한국어). ini에서는 `[general] language=auto | en | ko`. `auto`는 Windows 표시 언어를 따르며(한국어면 한국어, 그 밖은 영어), `onepad.ini`의 주석도 같은 언어로 바뀝니다.
 - 기본 `[hidhide] mode=inverse`에서는 Steam을 거치지 않는 모든 프로그램이 실제 패드를 직접 읽으므로 따로 등록할 것이 없습니다. 지연이 중요한 에뮬레이터(Ryujinx 등)는 **Steam 밖에서 바로가기로 실행**하면 가장 빠릅니다. Steam에서 띄우면 Steam Input의 가상 패드를 거치므로 지연이 조금 늘고, 그래도 Steam에서 띄우고 싶다면 그 게임의 Steam 입력을 끄세요(라이브러리 → 게임 → 관리 → 컨트롤러 설정).
 - **Steam 데스크톱 레이아웃**: 기본적으로 데스크톱은 OnePad가 처리하고 Steam은 Steam 창과 게임에서만 컨트롤러를 받으므로, Steam → 설정 → 컨트롤러 → 데스크톱 레이아웃은 다른 곳에서 동작하지 않습니다. 트레이 → "데스크톱에서도 Steam 데스크톱 레이아웃 사용"(`[deck] pads_to_steam=always`, `buttons_to_steam=always`)을 켜면 Steam이 실행 중인 동안 어디서나 그 레이아웃을 씁니다. 이때 입력이 두 번 들어가지 않도록 실제 패드를 모든 앱에서 숨기므로, Steam 밖에서 띄운 게임은 게임패드 대신 데스크톱 레이아웃을 받습니다. 그런 게임은 Steam에 추가하거나 `direct_apps`에 적으세요. Steam이 조작할 수 없는 관리자 권한 창 앞에서는 OnePad의 마우스가 대신 동작합니다.
+- **시작할 때 멈추는 에뮬레이터/게임** (창 없이 프로세스만 남음, SDL이 가상 Deck을 열 때 생기는 교착): `C:\Program Files\OnePad\bin\sdl-launch.exe`로 실행합니다. 프로그램의 .exe를 이 파일 위에 끌어다 놓거나, Steam → 게임 → 속성 → 시작 옵션에 `"C:\Program Files\OnePad\bin\sdl-launch.exe" %command%`를 넣으세요.
 - `mode=always`(모든 앱에서 숨김)나 Steam 데스크톱 레이아웃을 쓸 때만 `direct_apps=D:\Ryujinx\Ryujinx.exe`처럼 예외 앱을 적습니다(여러 개는 `;`, OnePad 재시작 필요).
 전체 키 설명은 [docs/설계-설정.md](docs/설계-설정.md), 재설치 절차와 함정 모음은 [docs/재설치-가이드.md](docs/재설치-가이드.md)에 있습니다.
 
@@ -163,6 +166,8 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
+| `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
+| Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |
 | Optional 3D One hotkeys (installs AutoHotkey v2 automatically): ① **Ctrl+F4 guard**: AstraDepth3D registers Ctrl+F4 as its global quit hotkey, which collides with hotkeys of 3D-fix tools such as geo-11 and kills the app mid-game, so Ctrl+F4 is pre-empted and blocked (no program receives it any more; give a geo-11 function on that key another one in `d3dxdm.ini`) ② **Alt key changes**, off by default: Right Alt = Korean/English input toggle, Left Alt+Shift = Alt+Tab (`alt_keys=1` in `%LOCALAPPDATA%\3D-One-Hotkeys\hotkeys.ini`) | ✅ |
 | L5 / R5 grips | ✖ not present on the hardware |
 | Physical or pressure trackpad click | ✖ replaced by tap |
@@ -200,6 +205,7 @@ Requirements: Windows 11, abxylute 3D One (controller VID 2993 / PID 0012), Stea
 - Language: tray → **Language / 언어** (auto / English / 한국어), or `[general] language=auto | en | ko` in the ini. `auto` follows the Windows display language (Korean → Korean, anything else → English). The comments in `onepad.ini` switch with it, so the file documents every key in your language.
 - With the default `[hidhide] mode=inverse` every program outside Steam reads the real pad directly, so nothing needs registering. Latency-sensitive emulators (Ryujinx etc.) are fastest when **launched outside Steam** from their own shortcut. Launching them from Steam routes input through Steam Input's virtual pad (a little slower); if you still want that, disable Steam Input for that game (library → game → Manage → Controller settings).
 - **Steam's desktop layout**: by default OnePad drives the desktop and Steam gets the controller only in Steam's own windows and games, so the layout from Steam → Settings → Controller → Desktop Layout does nothing elsewhere. Tick tray → "Use Steam's desktop layout on the whole desktop" (`[deck] pads_to_steam=always`, `buttons_to_steam=always`) to use it everywhere while Steam runs. Then the real pad is hidden from every app so nothing reacts twice, which means a game started outside Steam gets the desktop layout instead of a gamepad: add it to Steam, or list it in `direct_apps`. In front of windows running as administrator, which Steam cannot control, OnePad's mouse takes over.
+- **Emulators or games that hang at start** (a process without a window; SDL deadlocks when it opens the virtual Deck): start them through `C:\Program Files\OnePad\bin\sdl-launch.exe`. Drop the program's .exe onto it, or put `"C:\Program Files\OnePad\bin\sdl-launch.exe" %command%` into Steam → game → Properties → Launch Options.
 - Only with `mode=always` (hidden from every app) or Steam's desktop layout do you list exceptions as `direct_apps=D:\Ryujinx\Ryujinx.exe` (separate several with `;`, restart OnePad).
 Full key reference (Korean): [docs/설계-설정.md](docs/설계-설정.md). Reinstall guide and pitfalls (Korean): [docs/재설치-가이드.md](docs/재설치-가이드.md).
 
