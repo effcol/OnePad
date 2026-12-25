@@ -620,20 +620,16 @@ private:
         lightsLost_ = now + 50000;   // next try in a minute, should this one fail
         if (!lightsRunning_) {
             for (int t = 0; t < 3; t++) {   // firmware reads fail now and then
-                ownLights_[0] = vendor_.GetLights(SapLeft); ownLights_[1] = vendor_.GetLights(SapRight);
-                if (!ownLights_[0].empty() && !ownLights_[1].empty()) break;
+                hasLight_[0] = vendor_.GetLight(SapLeft, ownLight_[0]); hasLight_[1] = vendor_.GetLight(SapRight, ownLight_[1]);
+                if (hasLight_[0] && hasLight_[1]) break;
                 Sleep(40);
             }
-            if (ownLights_[0].empty() && ownLights_[1].empty()) {
+            if (!hasLight_[0] && !hasLight_[1]) {
                 cfg_.lights.windows = false; SaveConfig(cfgPath_, cfg_);
                 Notify(Tr(L"이 컨트롤러는 제어할 수 있는 조명을 보고하지 않습니다.", L"This controller reports no lights that can be controlled.")); return;
             }
-            lamps_.onColors = [this](const LampArray::Colors& c) {
-                size_t l = ownLights_[0].size();
-                vendor_.SetLights(SapLeft, c.empty() ? ownLights_[0] : LampArray::Colors(c.begin(), c.begin() + l));
-                vendor_.SetLights(SapRight, c.empty() ? ownLights_[1] : LampArray::Colors(c.begin() + l, c.end()));
-            };
-            if (!usbipLights_.Start(cfg_.lights.port, "1-2", lamps_.Model((int)ownLights_[0].size(), (int)ownLights_[1].size()))) return;
+            lamps_.onColors = [this](const LampArray::Colors& c) { SetLights(c); };
+            if (!usbipLights_.Start(cfg_.lights.port, "1-2", lamps_.Model(hasLight_[0], hasLight_[1]))) return;
             lamps_.Start(); lightsRunning_ = true;
         }
         RunUsbip(LightsAt() + "--stop", 8000);
@@ -645,7 +641,11 @@ private:
         if (usbipLights_.Attached() && lightsPort_ > 0) RunUsbip("detach -p " + std::to_string(lightsPort_), 8000);
         RunUsbip(LightsAt() + "--stop", 8000);
         usbipLights_.Stop(); lamps_.Stop(); lightsRunning_ = false; lightsPort_ = 0;
-        vendor_.SetLights(SapLeft, ownLights_[0]); vendor_.SetLights(SapRight, ownLights_[1]);   // as they were
+        SetLights({});
+    }
+    void SetLights(const LampArray::Colors& c) {   // one colour per half that has a light; none = as they were. Effect and brightness stay the user's
+        size_t k = 0;
+        for (int i = 0; i < 2; i++) if (hasLight_[i]) { LightEffect e = ownLight_[i]; if (!c.empty()) e.color = c[k++]; vendor_.SetLight(i ? SapRight : SapLeft, e); }
     }
 
     // ---- firmware / device node management (main thread) ----
@@ -779,7 +779,7 @@ private:
     Engine engine_{out_};
     Vendor vendor_;
     DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
-    LampArray lamps_; UsbipServer usbipLights_; LampArray::Colors ownLights_[2]; bool lightsRunning_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
+    LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2]; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;

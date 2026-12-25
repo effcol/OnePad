@@ -35,6 +35,8 @@ static_assert(sizeof(VendorState) == 59, "VendorState layout");
 #pragma pack(pop)
 
 struct Rgb { uint8_t r, g, b; bool operator==(const Rgb& o) const { return r == o.r && g == o.g && b == o.b; } };
+struct LightEffect { uint8_t effect = 0; Rgb color{0, 0, 0}; int8_t brightness = 0, speed = 0; uint8_t profile = 0; };
+static_assert(sizeof(LightEffect) == 7, "SAPJOY_LIGHTEFFECTPARAM layout");
 
 enum SapDeviceId : uint8_t { SapRx = 1, SapDongle = 2, SapLeft = 3, SapRight = 4 };
 enum SapTouchpadMode : uint8_t { TpNone = 0, TpTouchpad = 1, TpLeftStick = 2, TpRightStick = 3, TpWheel = 4 };
@@ -57,7 +59,7 @@ public:
         OP_FN(fnGetKeyMap_, "SAPJoyDevice_GetGamepadKeyMappingV1"); OP_FN(fnSetKeyMap_, "SAPJoyDevice_SetGamepadKeyMappingV1");
         OP_FN(fnGetVersion_, "SAPJoyDevice_GetVersion");
 #undef OP_FN
-        fnGetLight_ = (PfnGetLight)GetProcAddress(dll_, "SAPJoyDevice_GetLightColor"); fnSetLight_ = (PfnSetLight)GetProcAddress(dll_, "SAPJoyDevice_SetLightColor");   // optional
+        fnGetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_GetLightEffectParam"); fnSetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_SetLightEffectParam");   // optional
         return true;
     }
     bool Create(StateFn onState, DeviceFn onDevice) {
@@ -84,18 +86,17 @@ public:
     int SetTouchpadStatus(uint8_t side, bool on) { int r = CallB(fnSetTpStatus_, side, on ? 2 : 1); LOGI("SetTouchpadStatus side=%u on=%d -> %d", side, on ? 1 : 0, r); return r; }
     int GetKeyMap(uint8_t side, uint8_t src, uint8_t& dst) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); return fnGetKeyMap_(d, side, src, &dst); }
     int SetKeyMap(uint8_t side, uint8_t src, uint8_t dst) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); int r = fnSetKeyMap_(d, side, src, dst); LOGI("SetKeyMap side=%u %u->%u -> %d", side, src, dst, r); return r; }
-    // Colours of one half's lights; as many as the firmware reports. Empty when it has none or does not know the command.
-    std::vector<Rgb> GetLights(uint8_t side) {
-        Rgb c[16] = {}; uint8_t n = 16; void* d = dev_.load(); if (!d || !fnGetLight_) return {};
-        std::lock_guard<std::mutex> g(io_); int r = fnGetLight_(d, side, &n, c);
-        std::string s; for (int i = 0; r >= 0 && i < std::min<int>(n, 16); i++) { char b[12]; snprintf(b, sizeof b, " %02x%02x%02x", c[i].r, c[i].g, c[i].b); s += b; }
-        LOGI("GetLightColor side=%u -> %d count=%u%s", side, r, r >= 0 ? n : 0, s.c_str());
-        return r < 0 ? std::vector<Rgb>() : std::vector<Rgb>(c, c + std::min<int>(n, 8));   // the SDK sets 8 at most
+    // The light around one stick. The firmware refuses the SDK's Get/SetLightColor; this record is what the maker's own settings app uses for the brightness.
+    bool GetLight(uint8_t side, LightEffect& e) {
+        void* d = dev_.load(); if (!d || !fnGetLight_ || !fnSetLight_) return false;
+        std::lock_guard<std::mutex> g(io_); int r = fnGetLight_(d, side, &e);
+        LOGI("GetLightEffectParam side=%u -> %d effect=%u rgb=%02x%02x%02x brightness=%d speed=%d profile=%u", side, r, e.effect, e.color.r, e.color.g, e.color.b, e.brightness, e.speed, e.profile);
+        return r >= 0;
     }
-    int SetLights(uint8_t side, const std::vector<Rgb>& c) {
-        void* d = dev_.load(); if (!d || !fnSetLight_ || c.empty()) return -10;
-        std::lock_guard<std::mutex> g(io_); int r = fnSetLight_(d, side, (uint8_t)c.size(), c.data());
-        LOGI("SetLightColor side=%u count=%zu first=%02x%02x%02x -> %d", side, c.size(), c[0].r, c[0].g, c[0].b, r); return r;
+    int SetLight(uint8_t side, LightEffect e) {
+        void* d = dev_.load(); if (!d || !fnSetLight_) return -10;
+        std::lock_guard<std::mutex> g(io_); int r = fnSetLight_(d, side, &e);
+        LOGI("SetLightEffectParam side=%u effect=%u rgb=%02x%02x%02x brightness=%d -> %d", side, e.effect, e.color.r, e.color.g, e.color.b, e.brightness, r); return r;
     }
     std::string Version(uint8_t side) {
         struct V { uint8_t e[3], p[3]; uint32_t fw; uint8_t h[3]; } __attribute__((packed)) v{};
@@ -114,8 +115,6 @@ private:
     typedef int (__stdcall* PfnIdPtr)(void*, uint8_t, void*);
     typedef int (__stdcall* PfnIdByte)(void*, uint8_t, uint8_t);
     typedef int (__stdcall* PfnIdBytePtr)(void*, uint8_t, uint8_t, void*);
-    typedef int (__stdcall* PfnGetLight)(void*, uint8_t, uint8_t*, Rgb*);          // count: room in the buffer in, number of lights out
-    typedef int (__stdcall* PfnSetLight)(void*, uint8_t, uint8_t, const Rgb*);
     typedef int (__stdcall* PfnIdByteByte)(void*, uint8_t, uint8_t, uint8_t);
 
     int Call(PfnIdPtr f, uint8_t side, void* out) { void* d = dev_.load(); if (!d) return -10; std::lock_guard<std::mutex> g(io_); return f(d, side, out); }
@@ -140,7 +139,7 @@ private:
     PfnIdPtr fnGetTpMode_ = nullptr, fnGetTpStatus_ = nullptr, fnGetVersion_ = nullptr;
     PfnIdByte fnSetTpMode_ = nullptr, fnSetTpStatus_ = nullptr;
     std::mutex io_;   // the lights are written from a thread of their own
-    PfnGetLight fnGetLight_ = nullptr; PfnSetLight fnSetLight_ = nullptr;
+    PfnIdPtr fnGetLight_ = nullptr, fnSetLight_ = nullptr;
     PfnIdBytePtr fnGetKeyMap_ = nullptr; PfnIdByteByte fnSetKeyMap_ = nullptr;
 };
 
