@@ -13,8 +13,6 @@
 
 namespace onepad {
 
-struct XInputSnapshot { bool ok = false; uint16_t buttons = 0; uint8_t lt = 0, rt = 0; int16_t lx = 0, ly = 0, rx = 0, ry = 0; };
-
 inline std::vector<uint8_t> HexBytes(const char* hex) {
     std::vector<uint8_t> v; for (size_t i = 0; hex[i] && hex[i + 1]; i += 2) { char b[3] = {hex[i], hex[i + 1], 0}; v.push_back((uint8_t)strtol(b, nullptr, 16)); } return v;
 }
@@ -60,7 +58,7 @@ public:
     void SetPassGrips(bool on) { passGrips_ = on; }     // L4/R4 bits follow the button routing, not the pad routing
     bool PassPads() const { return passPads_; }
 
-    void Update(const VendorState& s0, const XInputSnapshot& x, bool gripLeft, bool gripRight) {
+    void Update(const VendorState& s0, bool gripLeft, bool gripRight) {
         std::lock_guard<std::mutex> g(m_);
         VendorState s = s0;
         if (!passPads_) {
@@ -69,7 +67,7 @@ public:
         if (!passGrips_) gripLeft = gripRight = false;
         uint64_t b = 0;
         auto set = [&](int bit, bool on) { if (on) b |= (1ULL << bit); };
-        (void)x;   // XInput is not used: the real Xbox node is disabled while Steam runs, everything comes from the vendor report
+        // Everything comes from the vendor report, not from XInput: the real Xbox pad may be hidden.
         // buttons2: A 0x80  B 0x40  X 0x20  Y 0x10  LB 0x08  LT 0x04  RB 0x02  RT 0x01   (A/B/X/Y measured, rest per Prd)
         set(7, s.buttons2 & 0x80); set(5, s.buttons2 & 0x40); set(6, s.buttons2 & 0x20); set(4, s.buttons2 & 0x10);
         set(3, s.buttons2 & 0x08); set(2, s.buttons2 & 0x02);
@@ -235,23 +233,32 @@ private:
     }
 };
 
-// XInput polling (dynamically loaded, so a missing DLL never breaks the build or start-up)
-class XInputReader {
+// Rumble on the real Xbox pad through XInput (dynamically loaded, so a missing DLL never breaks the build or start-up).
+// XInput numbers its pads 0..3 in the order they appeared, so with another gamepad connected the 3D One is not always 0.
+class XInputRumble {
 public:
-    XInputReader() {
+    XInputRumble() {
         dll_ = LoadLibraryW(L"xinput1_4.dll"); if (!dll_) dll_ = LoadLibraryW(L"xinput9_1_0.dll");
-        if (dll_) { get_ = (PfnGet)GetProcAddress(dll_, "XInputGetState"); set_ = (PfnSet)GetProcAddress(dll_, "XInputSetState"); }
+        if (dll_) { set_ = (PfnSet)GetProcAddress(dll_, "XInputSetState"); capsEx_ = (PfnCapsEx)GetProcAddress(dll_, (LPCSTR)(uintptr_t)108); }
     }
-    XInputSnapshot Read(int idx = 0) {
-        XInputSnapshot s; if (!get_) return s;
-        struct { DWORD packet; WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } st{};
-        if (get_(idx, &st) != 0) return s;
-        s.ok = true; s.buttons = st.buttons; s.lt = st.lt; s.rt = st.rt; s.lx = st.lx; s.ly = st.ly; s.rx = st.rx; s.ry = st.ry; return s;
+    void Set(uint16_t left, uint16_t right) {
+        if (!set_) return;
+        uint64_t now = GetTickCount64();
+        if (now >= lookTick_) { lookTick_ = now + 5000; Look(); }   // only while something rumbles; a re-plug can change the number
+        struct { WORD l, r; } v{left, right}; set_(slot_, &v);
     }
-    void Rumble(int idx, uint16_t left, uint16_t right) { if (!set_) return; struct { WORD l, r; } v{left, right}; set_(idx, &v); }
 private:
-    typedef DWORD (WINAPI* PfnGet)(DWORD, void*); typedef DWORD (WINAPI* PfnSet)(DWORD, void*);
-    HMODULE dll_ = nullptr; PfnGet get_ = nullptr; PfnSet set_ = nullptr;
+    // XInputGetCapabilitiesEx: exported by number only (108), but it is the one XInput call that tells vendor and product id (SDL uses it too).
+    struct CapsEx { BYTE type, subType; WORD flags; BYTE gamepad[12]; WORD vibration[2]; WORD vid, pid, version, unk1; DWORD unk2; };
+    void Look() {
+        for (DWORD i = 0; capsEx_ && i < 4; i++) {
+            CapsEx c{}; if (capsEx_(1, i, 0, &c) != ERROR_SUCCESS || c.vid != 0x2993 || c.pid != 0x0012) continue;
+            if (i != slot_) LOGI("rumble: the 3D One is XInput pad %lu", i);
+            slot_ = i; return;
+        }   // not found: keep the last number (0 at first)
+    }
+    typedef DWORD (WINAPI* PfnSet)(DWORD, void*); typedef DWORD (WINAPI* PfnCapsEx)(DWORD, DWORD, DWORD, CapsEx*);
+    HMODULE dll_ = nullptr; PfnSet set_ = nullptr; PfnCapsEx capsEx_ = nullptr; DWORD slot_ = 0; uint64_t lookTick_ = 0;
 };
 
 } // namespace onepad
