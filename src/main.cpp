@@ -131,6 +131,7 @@ private:
             case WM_TIMER:
                 if (stopEvent_ && WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) { LOGI("stop event received (restart expected: keeping HidHide cloak so Steam cannot re-adopt the real pad)"); keepCloak_ = true; PostQuitMessage(0); return 0; }
                 if (++cloakTicks_ % 4 == 0) UpdateCloak(false);
+                TrackForeground();
                 ApplyEnabled();   // foreground may have changed (game <-> desktop)
                 if (++timerTicks_ % 4 == 0) UpdateTip();
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
@@ -276,9 +277,26 @@ private:
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_EXIT, Tr(L"종료", L"Exit"));
         POINT pt; GetCursorPos(&pt); SetForegroundWindow(hwnd_);
-        TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
+        menuOpen_ = true;
+        int id = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD | TPM_NONOTIFY, pt.x, pt.y, 0, hwnd_, nullptr);
+        menuOpen_ = false;
         PostMessageW(hwnd_, WM_NULL, 0, 0);
         DestroyMenu(menu);
+        if (id != ID_OPEN_CFG && id != ID_OPEN_LOG) ReturnForeground();   // those two open a window of their own
+        if (id) OnCommand(id);
+    }
+    // The menu needs OnePad's (invisible, elevated) window in front. Give the foreground back afterwards, or it stays there until the user
+    // clicks something, and an elevated window in front keeps Steam from controlling the desktop.
+    void ReturnForeground() {
+        HWND to = IsWindow(lastFront_) && IsWindowVisible(lastFront_) && !IsIconic(lastFront_) ? lastFront_ : GetShellWindow();
+        if (to) SetForegroundWindow(to);
+    }
+    void TrackForeground() {   // last window in front that was neither ours nor part of the taskbar
+        HWND fg = GetForegroundWindow(); DWORD pid = 0; if (fg) GetWindowThreadProcessId(fg, &pid);
+        if (!pid || pid == GetCurrentProcessId()) return;
+        wchar_t cls[64] = L""; GetClassNameW(fg, cls, 64);
+        for (auto c : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"NotifyIconOverflowWindow", L"TopLevelWindowForOverflowXamlIsland", L"XamlExplorerHostIslandWindow"}) if (!wcscmp(cls, c)) return;
+        lastFront_ = fg;
     }
     void OnCommand(int id) {
         if (id == ID_EXIT) { PostQuitMessage(0); return; }
@@ -410,8 +428,9 @@ private:
     }
     // Steam runs without administrator rights, so Windows drops the mouse/keyboard input it generates while an elevated window (Task
     // Manager, an installer, OnePad's own menu) is in front. OnePad is elevated and can still serve those. With UAC off nothing is "Full".
-    static bool ForegroundIsElevated() {
+    bool ForegroundIsElevated() {
         HWND fg = GetForegroundWindow(); DWORD pid = 0; if (fg) GetWindowThreadProcessId(fg, &pid); if (!pid) return false;
+        if (pid == GetCurrentProcessId()) return menuOpen_;   // our window without the menu is just the desktop
         HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), t = nullptr; if (!h) return false;
         TOKEN_ELEVATION_TYPE type = TokenElevationTypeDefault; DWORD n;
         if (OpenProcessToken(h, TOKEN_QUERY, &t)) { GetTokenInformation(t, TokenElevationType, &type, sizeof type, &n); CloseHandle(t); }
@@ -427,13 +446,18 @@ private:
         CloseHandle(snap);
         return game;
     }
+    std::string FrontText() {   // for the log: what the routing was decided on
+        std::wstring p = ForegroundExePath(); size_t s = p.find_last_of(L'\\');
+        return "in front: " + (p.empty() ? std::string("nothing") : Narrow(s == std::wstring::npos ? p : p.substr(s + 1))) + (ForegroundIsElevated() ? ", elevated" : "")
+             + (deckClaimed_ ? "" : ", controller not claimed by Steam") + (DesktopToSteam() ? ", Steam desktop layout on" : "");
+    }
     void ApplyEnabled() {
         bool direct = ForegroundIsDirectApp();
         if (direct != directApp_) { directApp_ = direct; LOGI("routing: direct app %s (real pad read by the app itself, nothing to Steam)", direct ? "in front" : "left"); }
         bool steamFront = !direct && deckClaimed_ && (ForegroundIsSteamGame() || ForegroundIsSteamClient());
         bool everywhere = !direct && !steamFront && SteamServesDesktop() && !ForegroundIsElevated();
         bool toSteam = cfg_.deck.padsToSteam != "never" && (steamFront || (everywhere && cfg_.deck.padsToSteam == "always"));
-        if (toSteam != padsToSteam_) { padsToSteam_ = toSteam; LOGI("routing: pads/grips/gyro -> %s", toSteam ? "Steam" : "OnePad engine"); }
+        if (toSteam != padsToSteam_) { padsToSteam_ = toSteam; LOGI("routing: pads/grips/gyro -> %s (%s)", toSteam ? "Steam" : "OnePad engine", FrontText().c_str()); }
         deck_.SetPassPads(toSteam);
         engine_.SetEnabled(cfg_.enabled && !toSteam);
         bool btn = steamFront || everywhere;
@@ -681,7 +705,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
+    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
