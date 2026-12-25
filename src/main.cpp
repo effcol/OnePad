@@ -25,7 +25,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -274,6 +274,8 @@ private:
         AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
         AppendMenuW(menu, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"컨트롤러 조명을 Windows에서 제어 (동적 조명)", L"Let Windows control the controller lights (Dynamic Lighting)"));
+        LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
+        AppendMenuW(menu, MF_STRING | (canReset ? 0 : MF_GRAYED), ID_LIGHTS_RESET, Tr(L"컨트롤러 조명을 원래대로 되돌리기", L"Put the controller lights back as they were"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
         AppendMenuW(lang, MF_STRING | (cfg_.language != "en" && cfg_.language != "ko" ? MF_CHECKED : 0), ID_LANG + 0, Tr(L"자동 (Windows 언어)", L"Auto (Windows language)"));
         AppendMenuW(lang, MF_STRING | (cfg_.language == "en" ? MF_CHECKED : 0), ID_LANG + 1, L"English");
@@ -315,6 +317,12 @@ private:
         if (id == ID_LIGHTS) {
             cfg_.lights.windows = !cfg_.lights.windows; SaveConfig(cfgPath_, cfg_); lightsLost_ = 0;
             if (cfg_.lights.windows) FollowLights(); else StopLights();
+            return;
+        }
+        if (id == ID_LIGHTS_RESET) {
+            if (cfg_.lights.windows) { cfg_.lights.windows = false; SaveConfig(cfgPath_, cfg_); StopLights(); }
+            Notify(ResetLights() ? Tr(L"컨트롤러 조명을 원래 설정으로 되돌렸습니다.", L"The controller lights have their original settings again.")
+                                 : Tr(L"조명을 되돌리지 못했습니다. 컨트롤러가 연결되어 있는지 확인하고 다시 시도하세요.", L"The lights could not be put back. Check that both controller halves are attached and try again."));
             return;
         }
         if (id == ID_REPORT) {   // through explorer.exe: it hands the page to the user's own browser, which must not run with OnePad's administrator rights
@@ -628,6 +636,11 @@ private:
                 cfg_.lights.windows = false; SaveConfig(cfgPath_, cfg_);
                 Notify(Tr(L"이 컨트롤러는 제어할 수 있는 조명을 보고하지 않습니다.", L"This controller reports no lights that can be controlled.")); return;
             }
+            for (int i = 0; i < 2; i++) if (hasLight_[i]) {
+                LightEffect saved; if (!KeepLightBackup(i == 1, ownLight_[i])) { LOGE("lights: the original settings cannot be saved, so the lights are left alone"); return; }
+                // After a crash the light may still show a colour from Windows: the original one is in the backup. Only the brightness can be set elsewhere.
+                if (LoadLightBackup(i == 1, saved)) { saved.brightness = ownLight_[i].brightness; ownLight_[i] = saved; }
+            }
             lamps_.onColors = [this](const LampArray::Colors& c) { SetLights(c); };
             if (!usbipLights_.Start(cfg_.lights.port, "1-2", lamps_.Model(hasLight_[0], hasLight_[1]))) return;
             lamps_.Start(); lightsRunning_ = true;
@@ -642,6 +655,17 @@ private:
         RunUsbip(LightsAt() + "--stop", 8000);
         usbipLights_.Stop(); lamps_.Stop(); lightsRunning_ = false; lightsPort_ = 0;
         SetLights({});
+    }
+    bool ResetLights(bool brightness = true) {   // as in the backup, checked by reading it back
+        bool ok = true;
+        for (int i = 0; i < 2; i++) {
+            LightEffect saved, now; uint8_t side = i ? SapRight : SapLeft; if (!LoadLightBackup(i == 1, saved)) continue;
+            if (!brightness && vendor_.GetLight(side, now)) saved.brightness = now.brightness;
+            bool done = false;
+            for (int t = 0; t < 3 && !done; t++) { vendor_.SetLight(side, saved); Sleep(60); done = vendor_.GetLight(side, now) && now == saved; }
+            ok = ok && done;
+        }
+        return ok;
     }
     void SetLights(const LampArray::Colors& c) {   // one colour per half that has a light; none = as they were. Effect and brightness stay the user's
         size_t k = 0;
@@ -755,7 +779,7 @@ private:
         LoadConfig(cfgPath_, cfg_);
         vendor_.Create(nullptr, [this](bool arrived) { if (arrived) devicePresent_ = true; });
         for (int i = 0; i < 100 && !vendor_.Present(); i++) Sleep(100);   // wait up to 10 s for the controller
-        Backup(); RestoreFirmware(); vendor_.Release();
+        Backup(); RestoreFirmware(); ResetLights(false); vendor_.Release();   // the brightness is the user's own choice
         if (cfg_.deck.autoAttach) RunUsbip(cfg_.deck.detachArgs, 8000);
         hidhide_.Locate(cfg_.hidhide.cli); hidhide_.Prepare(); hidhide_.Release();
     }

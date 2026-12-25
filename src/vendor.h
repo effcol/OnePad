@@ -1,6 +1,7 @@
 // OnePad - binding to the vendor sapjoyapis.dll (Sapientia joystick SDK shipped with the Gear/Prd apps)
 #pragma once
 #include "common.h"
+#include "lightbackup.h"
 #include <atomic>
 #include <functional>
 
@@ -33,10 +34,6 @@ struct VendorState {
 };
 static_assert(sizeof(VendorState) == 59, "VendorState layout");
 #pragma pack(pop)
-
-struct Rgb { uint8_t r, g, b; bool operator==(const Rgb& o) const { return r == o.r && g == o.g && b == o.b; } };
-struct LightEffect { uint8_t effect = 0; Rgb color{0, 0, 0}; int8_t brightness = 0, speed = 0; uint8_t profile = 0; };
-static_assert(sizeof(LightEffect) == 7, "SAPJOY_LIGHTEFFECTPARAM layout");
 
 enum SapDeviceId : uint8_t { SapRx = 1, SapDongle = 2, SapLeft = 3, SapRight = 4 };
 enum SapTouchpadMode : uint8_t { TpNone = 0, TpTouchpad = 1, TpLeftStick = 2, TpRightStick = 3, TpWheel = 4 };

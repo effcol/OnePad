@@ -19,7 +19,7 @@ $args1 = @('-std=c++17', '-mwindows', '-static') + $opt.Split(' ') + @('-Wall', 
 if ($LASTEXITCODE -ne 0) { throw "onepad.exe build failed" }
 & $cxx -std=c++17 -O1 -static -o "$root\bin\usbip-selftest.exe" "$root\tools\usbip_selftest.cpp" -lws2_32
 if ($LASTEXITCODE -ne 0) { throw "usbip-selftest.exe build failed" }
-& $cxx -std=c++17 -O1 -static -o "$root\bin\probe.exe" "$root\tools\probe.cpp" -lhid -lcfgmgr32 -lsetupapi
+& $cxx -std=c++17 -O1 -static -o "$root\bin\probe.exe" "$root\tools\probe.cpp" -lhid -lcfgmgr32 -lsetupapi -lshell32
 if ($LASTEXITCODE -ne 0) { throw "probe.exe build failed" }
 & $cxx -std=c++17 -O1 -static -mwindows -o "$root\bin\sdl-launch.exe" "$root\tools\sdl-launch.cpp" -lshell32 -luser32
 if ($LASTEXITCODE -ne 0) { throw "sdl-launch.exe build failed" }
