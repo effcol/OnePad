@@ -60,8 +60,8 @@ inline std::vector<int> KeysFromCombo(const std::string& s) {
 
 struct PadConfig {
     PadMode mode = PadMode::Mouse;
-    PadMode shiftMode = PadMode::Scroll;   // mode while the mode-shift grip is held
-    bool haptics = false;                  // firmware touchpad mode (vibration on move) instead of wheel mode
+    PadMode shiftMode = PadMode::Off;      // mode while the mode-shift grip is held
+    bool haptics = true;                   // firmware touchpad mode (vibration on move) instead of wheel mode
     double sensitivity = 0.8;              // mouse pixels per pad unit
     double accel = 0.0;                    // extra multiplier per unit of speed (0 = linear)
     double friction = 0.0;                 // 0 = plain trackpad; 0.85-0.95 = trackball roll after lift
@@ -85,7 +85,7 @@ struct GripConfig {
     uint8_t bit = 0;                       // raw bit in ButtonType3
 };
 struct GyroConfig {
-    GyroMode mode = GyroMode::Mouse;
+    GyroMode mode = GyroMode::Off;
     GyroActivate activate = GyroActivate::Grip;
     bool sideRight = true;                 // which half's IMU
     double sensitivity = 10.0;             // pixels per degree
@@ -98,12 +98,12 @@ struct GyroConfig {
     bool biasValid[2] = {false, false};
 };
 struct DeckConfig {
-    bool enabled = false;
+    bool enabled = true;
     uint16_t port = 3240;
     std::string busid = "1-1";
     std::string usbipExe = "C:\\Program Files\\USBip\\usbip.exe";
     bool autoAttach = true;
-    std::string attachArgs = "attach -r 127.0.0.1 -b 1-1 --once --receive-mode low-latency";
+    std::string attachArgs = "attach -r 127.0.0.1 -b 1-1 --receive-mode low-latency";
     std::string detachArgs = "detach --all";
     std::string stopAttemptsArgs = "attach -r 127.0.0.1 -b 1-1 --stop";   // cancel the vhci's automatic re-attach attempts
     int detachDelaySec = 90;               // keep the virtual Deck plugged in this long after the 3D One disappears
@@ -122,9 +122,10 @@ struct DeckConfig {
     int tapMs = 180, tapDist = 24;
 };
 
-struct HidHideConfig { std::string mode = "auto"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // directApps: exe paths whitelisted in HidHide (read the real pad directly, bypass Steam/OnePad)   // HidHide cloak: auto (while steam.exe runs) | always | never
+struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
+// These are the defaults written when there is no onepad.ini. The installer copies config/onepad.ini instead: keep the two the same.
 struct Config {
     std::string language = "auto";         // tray menu / ini comments: auto (Windows display language) | en | ko
     DeckConfig deck;
@@ -141,8 +142,8 @@ struct Config {
     bool debug = false;
 
     Config() {
-        left.mode = PadMode::Scroll; left.shiftMode = PadMode::DPad; left.flipX = true; left.flipY = true;
-        right.mode = PadMode::Mouse; right.shiftMode = PadMode::Scroll;
+        left.mode = PadMode::Scroll; left.flipX = true; left.flipY = true;
+        right.mode = PadMode::Mouse;
         gripLeft.kind = GripKind::MouseButton; gripLeft.mouseButton = 1; gripLeft.bit = 0x10;
         gripRight.kind = GripKind::MouseButton; gripRight.mouseButton = 2; gripRight.bit = 0x80;
     }
@@ -243,7 +244,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     ParseGrip(IniGet(d, "grip.right", "action", GripString(c.gripRight)), c.gripRight);
     c.gripLeft.bit = (uint8_t)strtol(IniGet(d, "grip.left", "bit", "0x10").c_str(), nullptr, 0);
     c.gripRight.bit = (uint8_t)strtol(IniGet(d, "grip.right", "bit", "0x80").c_str(), nullptr, 0);
-    std::string gm = Lower(IniGet(d, "gyro", "mode", "mouse")); c.gyro.mode = gm == "off" ? GyroMode::Off : GyroMode::Mouse;
+    std::string gm = Lower(IniGet(d, "gyro", "mode", "off")); c.gyro.mode = gm == "off" ? GyroMode::Off : GyroMode::Mouse;
     std::string ga = Lower(IniGet(d, "gyro", "activate", "grip"));
     c.gyro.activate = ga == "always" ? GyroActivate::Always : ga == "right_touch" ? GyroActivate::RightTouch : ga == "left_touch" ? GyroActivate::LeftTouch : ga == "toggle" ? GyroActivate::Toggle : GyroActivate::Grip;
     c.gyro.sideRight = Lower(IniGet(d, "gyro", "side", "right")) != "left";
@@ -257,6 +258,8 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
         std::string pre = s == 0 ? "bias_left_" : "bias_right_";
         if (!IniGet(d, "gyro", pre + "x", "").empty()) { c.gyro.biasValid[s] = true; const char* ax[] = {"x", "y", "z"}; for (int i = 0; i < 3; i++) c.gyro.bias[s][i] = IniGetD(d, "gyro", pre + ax[i], 0); }
     }
+    // Installers up to 1.1.3 shipped the developer's own calibration. It fits no other unit (the pointer drifts), so drop it: OnePad then calibrates by itself.
+    if (IniGet(d, "gyro", "bias_right_x", "") == "19.900" && IniGet(d, "gyro", "bias_right_y", "") == "-44.320" && IniGet(d, "gyro", "bias_left_y", "") == "-53.052") c.gyro.biasValid[0] = c.gyro.biasValid[1] = false;
     c.ptpRight = IniGet(d, "devices", "ptp_right", c.ptpRight); c.ptpLeft = IniGet(d, "devices", "ptp_left", c.ptpLeft); c.mouseCol = IniGet(d, "devices", "mouse", c.mouseCol);
     DeckConfig& k = c.deck;
     k.enabled = IniGetB(d, "deck", "enabled", k.enabled);
