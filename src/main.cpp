@@ -64,6 +64,7 @@ public:
         EnsureConfig();
         LoadConfig(cfgPath_, cfg_);
         RefreshConfigComments();
+        Log::I().SetDebug(cfg_.debug);
         engine_.SetConfig(cfg_);
         ApplyEnabled();
         engine_.onApplyNeeded = [this] { PostMessageW(hwnd_, WM_APPLY, 0, 0); };
@@ -296,7 +297,7 @@ private:
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
-        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); }
+        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); }
         else if (id == ID_RESTORE_FW) { RestoreFirmware(); return; }
         else return;
         SaveConfig(cfgPath_, cfg_);

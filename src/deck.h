@@ -94,7 +94,7 @@ public:
         }
         set(19, lt); set(20, rt);
         if ((b & ~0x180000ULL) != (lastLogged_ & ~0x180000ULL)) {   // log button changes (ignore pad-touch bits)
-            LOGI("deck: buttons=%016llX  raw b1=%02X b2=%02X b3=%02X b4=%02X trig=%u/%u", (unsigned long long)b, s.buttons1, s.buttons2, s.buttons3, s.buttons4, s.lTrigger, s.rTrigger);
+            LOGD("deck: buttons=%016llX  raw b1=%02X b2=%02X b3=%02X b4=%02X trig=%u/%u", (unsigned long long)b, s.buttons1, s.buttons2, s.buttons3, s.buttons4, s.lTrigger, s.rTrigger);
             lastLogged_ = b;
         }
         buttons_ = passButtons_ ? b : (b & ((1ULL << 13) | (1ULL << 50)));
@@ -151,7 +151,12 @@ private:
         std::lock_guard<std::mutex> g(m_);
         lastSet_.assign(d, d + n); lastSet_.resize(64, 0);
         uint8_t cmd = d[0], len = d[1];
-        { char hx[80]; int o = 0; for (int i = 0; i < n && i < 20 && o < 70; i++) o += snprintf(hx + o, sizeof hx - o, "%02x", d[i]); LOGI("deck: SET cmd=%02x len=%u [%s]", cmd, len, hx); }
+        // Steam repeats itself all the time (a keep-alive every 3 s, rumble and haptics while playing): log a message once, and again only when its content changes.
+        bool effects = cmd == 0x8F || cmd == 0xEA || cmd == 0xEB; auto& last = logged_[cmd]; news_ = last.empty() || (!effects && last != lastSet_);
+        if (news_ || Log::I().DebugOn()) {
+            last = lastSet_; char hx[80]; int o = 0; for (int i = 0; i < n && i < 20 && o < 70; i++) o += snprintf(hx + o, sizeof hx - o, "%02x", d[i]);
+            LOGI("deck: SET cmd=%02x len=%u [%s]", cmd, len, hx);
+        }
         switch (cmd) {
             case 0x81: SetClaimed(true, "CLEAR_DIGITAL_MAPPINGS"); break;
             case 0x85: case 0x8E: SetClaimed(false, cmd == 0x85 ? "SET_DEFAULT_DIGITAL_MAPPINGS" : "LOAD_DEFAULT_SETTINGS"); break;
@@ -180,7 +185,7 @@ private:
         std::lock_guard<std::mutex> g(m_);
         if (lastSet_.empty()) { out.assign(64, 0); return true; }
         uint8_t cmd = lastSet_[0];
-        LOGI("deck: GET after cmd=%02x", cmd);
+        if (news_ || Log::I().DebugOn()) LOGI("deck: GET after cmd=%02x", cmd);
         out.assign(64, 0);
         if (cmd == 0x83) {
             auto a = HexBytes("832d010512000002000000000a2b12a96204b7617c67092e0000000ba00f00000d000000000c000000000e00000000");
@@ -199,7 +204,7 @@ private:
     DeckConfig cfg_;
     std::mutex m_;
     std::atomic<bool> claimed_{false};
-    std::vector<uint8_t> lastSet_;
+    std::vector<uint8_t> lastSet_; std::map<uint8_t, std::vector<uint8_t>> logged_; bool news_ = true;
     uint32_t packet_ = 0; uint64_t buttons_ = 0, lastLogged_ = 0;
     int16_t lpadX_ = 0, lpadY_ = 0, rpadX_ = 0, rpadY_ = 0, lsX_ = 0, lsY_ = 0, rsX_ = 0, rsY_ = 0;
     uint16_t ltrig_ = 0, rtrig_ = 0, lpress_ = 0, rpress_ = 0;

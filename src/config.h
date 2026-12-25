@@ -361,6 +361,7 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Set("restore_on_exit", c.restoreOnExit);
     w.Note("로그온 시 자동 시작 작업(OnePad)을 첫 실행 때 스스로 등록", "register the logon task (OnePad) by itself on the first run");
     w.Set("autostart", c.autostart);
+    w.Note("1 = 버튼 입력과 Steam의 반복 메시지까지 로그에 기록 (문제 추적용)", "1 = also log button presses and Steam's repeated messages (for tracking down a problem)");
     w.Set("debug", c.debug);
     w.Gap();
 
