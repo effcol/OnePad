@@ -54,6 +54,18 @@ inline bool SetDevNodeEnabled(const std::wstring& prefix, bool enable) {
     return ok;
 }
 
+// Name shown for a device by Windows (Settings, Device Manager); kept with the device. False while it is not there (yet).
+inline bool SetFriendlyName(const wchar_t* enumerator, const std::wstring& prefix, const std::wstring& name) {
+    HDEVINFO set = SetupDiGetClassDevsW(nullptr, enumerator, nullptr, DIGCF_PRESENT | DIGCF_ALLCLASSES); if (set == INVALID_HANDLE_VALUE) return false;
+    SP_DEVINFO_DATA dd{}; dd.cbSize = sizeof dd; bool found = false;
+    for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &dd); i++) {
+        wchar_t id[512]; if (!SetupDiGetDeviceInstanceIdW(set, &dd, id, 512, nullptr) || _wcsnicmp(id, prefix.c_str(), prefix.size()) != 0) continue;
+        found = true; BOOL ok = SetupDiSetDeviceRegistryPropertyW(set, &dd, SPDRP_FRIENDLYNAME, (const BYTE*)name.c_str(), (DWORD)((name.size() + 1) * sizeof(wchar_t)));
+        LOGI("name of %ls: %s", id, ok ? "set" : "could not be set");
+    }
+    SetupDiDestroyDeviceInfoList(set); return found;
+}
+
 inline bool IsElevated() {
     HANDLE t; BOOL elevated = FALSE;
     if (OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &t)) { TOKEN_ELEVATION e{}; DWORD n; if (GetTokenInformation(t, TokenElevation, &e, sizeof e, &n)) elevated = e.TokenIsElevated; CloseHandle(t); }
