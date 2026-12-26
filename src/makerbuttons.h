@@ -37,9 +37,16 @@ public:
     }
     // A button changed: from the press on, look out for what may come up although it is switched off. What was already open stays open.
     void OnChange(int change) {
-        if (change >> 2) { watch_ = change >> 2; barWas_ = GameBarOpen(); sidebarWas_ = Sidebar(); sent_ = 0; }
+        if (change >> 2) { watch_ = change >> 2; barWas_ = GameBarUp(); sidebarWas_ = Sidebar(); sent_ = 0; }
         until_ = GetTickCount64() + 4000;
         if (change & (Home | Setup)) Open(change & (Home | Setup));
+    }
+    // For the log, after the abxylute button with the Game Bar switched off. Winhanced has a setting of its own for the guide button.
+    bool GameBarOff(int pressed) const { return (pressed & Home) && !GameBarButton(); }
+    int Pressed() const { return watch_; }
+    std::string GameBarText() const {
+        return std::string("Game Bar ") + (GameBarUp() ? "is up" : "is not up") + (barWas_ ? " (and was before)" : "") + (ProcessRunning(L"GameBar.exe") ? "" : ", not running")
+             + (ProcessRunning(L"WHService.exe") || ProcessRunning(L"Winhanced.exe") ? ", Winhanced is running" : "");
     }
     bool AnyOff() const { return !homeOpens_ || !setupOpens_ || !GameBarButton(); }
     // Every 30 ms after a button; false = no longer needed.
@@ -50,9 +57,10 @@ public:
             sent_++; next_ = now + 500; LOGI("maker buttons: the sidebar opened, hiding it%s", Tell("Hide") ? "" : " (it does not listen)");
         }
         // Windows' own switch is not always enough, at least until the next restart. Win+G closes the Game Bar, Esc if that did not.
-        if ((watch_ & Home) && !barWas_ && !GameBarButton() && GameBarOpen()) {
-            LOGI("maker buttons: the Game Bar opened although it is switched off, closing it (%s)", sent_ ? "Esc" : "Win+G");
-            if (sent_++) Keys({VK_ESCAPE}); else Keys({VK_LWIN, 'G'});
+        if (int up = (watch_ & Home) && !GameBarButton() ? GameBarUp() & ~barWas_ : 0) {   // Win+G on a hidden one would open it, so only now
+            LOGI("maker buttons: the Game Bar opened although it is switched off, closing it (%s, %s)", sent_ ? "Esc" : "Win+G", up & 1 ? "in front" : "not in front");
+            if (!sent_) Keys({VK_LWIN, 'G'}); else if (up & 1) Keys({VK_ESCAPE});   // Esc goes to whatever is in front
+            sent_++;
             next_ = now + 700;
         }
         return true;
@@ -84,12 +92,16 @@ private:
         SERVICE_STATUS st{}; bool r = stop ? ControlService(s, SERVICE_CONTROL_STOP, &st) != 0 : StartServiceW(s, 0, nullptr) || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING;
         CloseServiceHandle(s); return r;
     }
-    // Is the Game Bar in front? A store app's window can belong to ApplicationFrameHost.exe with the app's own window inside.
-    static bool GameBarOpen() {
-        HWND w = GetForegroundWindow(); if (!w || !OnScreen(w)) return false;   // Win+G on a hidden one would open it
-        if (IsExe(w, L"GameBar.exe")) return true;
-        HWND in = FindWindowExW(w, nullptr, L"Windows.UI.Core.CoreWindow", nullptr); return in && IsExe(in, L"GameBar.exe");
+    // Is the Game Bar up? Bit 1: in front, bit 2: one of its windows is on the screen (it can come up without taking the focus). A store app's
+    // window can belong to ApplicationFrameHost.exe with the app's own window inside; EnumWindows leaves such windows out, FindWindowEx does not.
+    static int GameBarUp() {
+        const wchar_t* core = L"Windows.UI.Core.CoreWindow"; int up = 0;
+        HWND f = GetForegroundWindow();
+        if (f && OnScreen(f)) { HWND in = FindWindowExW(f, nullptr, core, nullptr); if (IsGameBar(f) || (in && IsGameBar(in))) up |= 1; }
+        HWND w = nullptr; for (int i = 0; i < 200 && (w = FindWindowExW(nullptr, w, core, nullptr)) != nullptr; i++) if (OnScreen(w) && IsGameBar(w)) { up |= 2; break; }
+        return up;
     }
+    static bool IsGameBar(HWND w) { return IsExe(w, L"GameBar.exe") || IsExe(w, L"XboxGameBarWidgets.exe"); }
     static bool OnScreen(HWND w) {   // store apps' windows stay "visible" while Windows keeps them cloaked
         typedef HRESULT(WINAPI* Get)(HWND, DWORD, PVOID, DWORD);
         static Get get = (Get)(void*)GetProcAddress(LoadLibraryW(L"dwmapi.dll"), "DwmGetWindowAttribute");
@@ -141,7 +153,7 @@ private:
         LOGI("maker buttons: %s%s", Narrow(cmd).c_str(), ok ? "" : " could not be started"); if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     }
     bool homeOpens_ = true, setupOpens_ = true, paused_ = false; int idle_ = 0; std::atomic<uint8_t> last_{0};
-    int watch_ = 0, sent_ = 0; ULONGLONG until_ = 0, next_ = 0; bool barWas_ = false, sidebarWas_ = false;
+    int watch_ = 0, sent_ = 0; ULONGLONG until_ = 0, next_ = 0; int barWas_ = 0; bool sidebarWas_ = false;
 };
 
 } // namespace onepad

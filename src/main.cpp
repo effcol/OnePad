@@ -28,7 +28,7 @@ const UINT ID_TIMER = 1;
 const UINT ID_WATCH = 2;   // short-lived: what comes up after a system button
 
 enum MenuId {
-    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320, ID_ZONE = 330, ID_SIDEBAR = 331, ID_GAMEBAR = 332,
+    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320, ID_ZONE = 330, ID_SIDEBAR = 331, ID_GAMEBAR = 332, ID_SWAP = 333,
     ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
@@ -149,8 +149,9 @@ private:
             case WM_DECK: deckClaimed_ = w != 0; ApplyEnabled(); UpdateTip(); return 0;
             case WM_TIMER:
                 if (w == ID_WATCH) {
-                    if (makerButtons_.Watch()) return 0;
+                    int pressed = makerButtons_.Pressed(); if (makerButtons_.Watch()) return 0;
                     KillTimer(hwnd_, ID_WATCH);
+                    if (makerButtons_.GameBarOff(pressed)) LOGI("abxylute button: %s", makerButtons_.GameBarText().c_str());
                     if (GetForegroundWindow() != frontAtPress_ && makerButtons_.AnyOff()) LOGI("system button: something else came to the front, %s", FrontText().c_str());
                     return 0;
                 }
@@ -296,6 +297,8 @@ private:
             AppendMenuW(menu, MF_POPUP, (UINT_PTR)dot, Tr(L"3D 표시 점", L"3D Indicator Dot"));
         }
         HMENU btn = CreatePopupMenu();
+        AppendMenuW(btn, MF_STRING | (cfg_.deck.homeIsGuide ? 0 : MF_CHECKED), ID_SWAP, Tr(L"Steam에서 두 버튼 바꾸기 (Steam Deck 위치)", L"Swap the two buttons in Steam (as on a Steam Deck)"));
+        AppendMenuW(btn, MF_SEPARATOR, 0, nullptr);
         if (MakerButtons::Installed()) {
             AppendMenuW(btn, MF_STRING | (cfg_.buttons.homeOpensZone ? MF_CHECKED : 0), ID_ZONE, Tr(L"abxylute 버튼: 3D Zone 열기", L"abxylute button opens 3D Zone"));
             AppendMenuW(btn, MF_STRING | (cfg_.buttons.setupOpensSidebar ? MF_CHECKED : 0), ID_SIDEBAR, Tr(L"설정 버튼: 사이드바 열기", L"Settings button opens the sidebar"));
@@ -381,6 +384,10 @@ private:
         if (id == ID_ZONE || id == ID_SIDEBAR) {
             bool& o = id == ID_ZONE ? cfg_.buttons.homeOpensZone : cfg_.buttons.setupOpensSidebar; o = !o; SaveConfig(cfgPath_, cfg_);
             makerButtons_.SetOptions(cfg_.buttons.homeOpensZone, cfg_.buttons.setupOpensSidebar); return;
+        }
+        if (id == ID_SWAP) {
+            cfg_.deck.homeIsGuide = !cfg_.deck.homeIsGuide; SaveConfig(cfgPath_, cfg_); deck_.SetHomeIsGuide(cfg_.deck.homeIsGuide);
+            LOGI("system buttons in Steam: abxylute = %s, settings = %s", cfg_.deck.homeIsGuide ? "Steam" : "...", cfg_.deck.homeIsGuide ? "..." : "Steam"); return;
         }
         if (id == ID_GAMEBAR) { bool on = !MakerButtons::GameBarButton(); LOGI("Game Bar at the guide button: %s%s", on ? "on" : "off", MakerButtons::SetGameBarButton(on) ? "" : " (failed)"); return; }
         if (id >= ID_DOT && id < ID_DOT + 3) {
