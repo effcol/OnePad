@@ -49,9 +49,9 @@ inline bool ParseSteamHaptic(const uint8_t* d, int n, HapticTick& t) {
         t.ms = std::clamp((int)((on + off) * (int64_t)count / 1000), 12, 200);
         t.strength = std::clamp(0.35 + on / 3000.0, 0.35, 1.0); return true;
     }
-    if (n >= 10 && d[0] == 0xEA) {   // side bits 1 left, 2 right; 1 tick, 2 click, 3 tone, 4 rumble, 5 noise ...; intensity 0 (default)..4; dB; Hz; ms
-        int cmd = d[3], ms = (int16_t)u16(8); if (!cmd || !(d[2] & 3)) return false;
-        t.left = (d[2] & 1) != 0; t.right = (d[2] & 2) != 0;
+    if (n >= 10 && d[0] == 0xEA) {   // side 0 left, 1 right, 2 and up both (seen: right pad = 1, although SDL's newer header says otherwise); 1 tick, 2 click, 3 tone, 4 rumble, 5 noise ...; intensity 0 (default)..4; dB; Hz; ms
+        int cmd = d[3], ms = (int16_t)u16(8); if (!cmd) return false;
+        t.left = d[2] != 1; t.right = d[2] != 0;
         static const double level[] = {0.75, 0.5, 0.75, 1.0, 1.0}; double gain = std::pow(10.0, (int8_t)d[5] / 40.0);   // half the dB: the motor has little range
         t.strength = std::clamp((cmd == 1 ? 0.6 : 1.0) * level[std::min<int>(d[4], 4)] * gain, 0.25, 1.0);
         t.ms = cmd == 1 ? 14 : cmd == 2 ? 22 : std::clamp(ms, 20, 200); return true;

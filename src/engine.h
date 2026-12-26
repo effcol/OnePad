@@ -70,6 +70,7 @@ private:
     struct Pad {
         PadMode mode = PadMode::Off;
         bool touching = false; int x = 0, y = 0; DWORD t0 = 0; double dist = 0;
+        int x0 = 0, y0 = 0, away = 0; bool held = false;   // long press: how far from the first contact, already clicked
         double vx = 0, vy = 0; bool rolling = false;
         double fx = 0, fy = 0;              // fractional mouse accumulators
         double accX = 0, accY = 0;          // scroll accumulators
@@ -123,6 +124,7 @@ private:
         if (touching) {
             if (!p.touching) {
                 p.touching = true; p.x = rawX; p.y = rawY; p.t0 = GetTickCount(); p.dist = 0; p.vx = p.vy = 0; p.rolling = false;
+                p.x0 = rawX; p.y0 = rawY; p.away = 0; p.held = false;
                 p.accX = p.accY = 0;
                 // second touch right after a tap: a short one is a second click (double click), a held/moving one is a drag
                 p.secondTouch = p.mode == PadMode::Mouse && pc.tapDrag && pc.tap != TapAction::None && p.lastTapTick && p.t0 - p.lastTapTick <= (DWORD)std::max(450, pc.tapMs * 2);
@@ -130,6 +132,10 @@ private:
             } else {
                 int dx = rawX - p.x, dy = rawY - p.y; p.x = rawX; p.y = rawY;
                 double sp = std::sqrt((double)dx * dx + (double)dy * dy); p.dist += sp;
+                p.away = std::max(p.away, std::max(std::abs(rawX - p.x0), std::abs(rawY - p.y0)));   // not dist: that also adds up the sensor's trembling
+                if (p.mode == PadMode::Mouse && pc.hold != TapAction::None && !p.held && !p.secondTouch && p.away <= pc.tapDist && GetTickCount() - p.t0 >= (DWORD)pc.holdMs) {
+                    p.held = true; out_.Click(pc.hold == TapAction::Left ? 1 : pc.hold == TapAction::Right ? 2 : 3);
+                }
                 if (p.secondTouch && !p.dragging && (GetTickCount() - p.t0 > (DWORD)pc.tapMs || p.dist > pc.tapDist)) {
                     p.dragging = true;   // tap-then-hold -> drag from here on
                     out_.MouseButton(pc.tap == TapAction::Left ? 1 : pc.tap == TapAction::Right ? 2 : 3, true);
@@ -164,7 +170,7 @@ private:
                     out_.MouseButton(pc.tap == TapAction::Left ? 1 : pc.tap == TapAction::Right ? 2 : 3, false);
                 }
                 else if (p.mode == PadMode::DPad) { SetDpad(p, 0, &pc); }
-                else if (pc.tap != TapAction::None && held <= (DWORD)pc.tapMs && p.dist <= pc.tapDist && (p.mode == PadMode::Mouse)) {
+                else if (pc.tap != TapAction::None && !p.held && held <= (DWORD)pc.tapMs && p.dist <= pc.tapDist && (p.mode == PadMode::Mouse)) {
                     out_.Click(pc.tap == TapAction::Left ? 1 : pc.tap == TapAction::Right ? 2 : 3);   // 1st tap = click, 2nd quick tap = double click
                     p.lastTapTick = p.secondTouch ? 0 : GetTickCount(); p.secondTouch = false;
                 } else if (pc.friction > 0 && std::sqrt(p.vx * p.vx + p.vy * p.vy) >= pc.flickMin) {

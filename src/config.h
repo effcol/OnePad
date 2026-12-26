@@ -70,6 +70,8 @@ struct PadConfig {
     TapAction tap = TapAction::Left;
     int tapMs = 180;
     int tapDist = 24;
+    TapAction hold = TapAction::None;      // finger resting still for holdMs: this click (right pad: right click)
+    int holdMs = 500;
     bool tapDrag = false;                  // tap, then touch again and hold -> left button held until lift (off: misfires without a real pad button)
     int scrollStep = 50;                   // pad units per wheel notch
     bool scrollInvert = false;
@@ -114,7 +116,7 @@ struct DeckConfig {
     double gyroScale = 1.0;
     bool homeIsGuide = true;
     double rumbleGain = 1.0;
-    std::string steamHaptics = "off";      // Steam's trackpad ticks and clicks: off | rumble | pulse (see haptics.h)
+    std::string steamHaptics = "pulse";     // Steam's trackpad ticks and clicks: off | rumble | pulse (see haptics.h)
     int viewByte = 3, viewMask = 0x02, menuByte = 3, menuMask = 0x01;   // vendor button byte (1-4) and mask for View / Menu
     int padPressure = 0;                   // pressure reported while a pad is touched (0 = touch only, never a click)
     int tapPressure = 32767;               // pressure sent during the tap click pulse (Steam judges trackpad clicks by pressure)
@@ -141,6 +143,7 @@ struct Config {
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
     bool restoreOnExit = true;
     bool autostart = true;                 // register the logon task on first run
+    bool autostartReset = false;           // setup has switched it on once (installers up to 1.1.3 left many without it); from then on the user's choice counts
     PadConfig right, left;
     GripConfig gripLeft, gripRight;
     GyroConfig gyro;
@@ -149,7 +152,7 @@ struct Config {
 
     Config() {
         left.mode = PadMode::Scroll; left.flipX = true; left.flipY = true;
-        right.mode = PadMode::Mouse;
+        right.mode = PadMode::Mouse; right.hold = TapAction::Right;
         gripLeft.kind = GripKind::MouseButton; gripLeft.mouseButton = 1; gripLeft.bit = 0x10;
         gripRight.kind = GripKind::MouseButton; gripRight.mouseButton = 2; gripRight.bit = 0x80;
     }
@@ -222,8 +225,11 @@ inline void LoadPad(const IniData& d, const std::string& sec, PadConfig& p) {
     p.flipX = IniGetB(d, sec, "flip_x", p.flipX);
     p.flipY = IniGetB(d, sec, "flip_y", p.flipY);
     p.flickMin = IniGetD(d, sec, "flick_min", p.flickMin);
-    std::string tap = Lower(IniGet(d, sec, "tap", TapName(p.tap)));
-    p.tap = tap == "left" ? TapAction::Left : tap == "right" ? TapAction::Right : tap == "middle" ? TapAction::Middle : TapAction::None;
+    auto action = [&](const char* key, TapAction def) {
+        std::string t = Lower(IniGet(d, sec, key, TapName(def)));
+        return t == "left" ? TapAction::Left : t == "right" ? TapAction::Right : t == "middle" ? TapAction::Middle : TapAction::None;
+    };
+    p.tap = action("tap", p.tap); p.hold = action("hold", p.hold); p.holdMs = std::max(200, IniGetI(d, sec, "hold_ms", p.holdMs));
     p.tapMs = IniGetI(d, sec, "tap_ms", p.tapMs);
     p.tapDist = IniGetI(d, sec, "tap_dist", p.tapDist);
     p.tapDrag = IniGetB(d, sec, "tap_drag", p.tapDrag);
@@ -243,7 +249,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     c.enabled = IniGetB(d, "general", "enabled", c.enabled);
     c.unmapGrips = IniGetB(d, "general", "unmap_grips", c.unmapGrips);
     c.restoreOnExit = IniGetB(d, "general", "restore_on_exit", c.restoreOnExit);
-    c.autostart = IniGetB(d, "general", "autostart", c.autostart);
+    c.autostart = IniGetB(d, "general", "autostart", c.autostart); c.autostartReset = IniGetB(d, "general", "autostart_reset", c.autostartReset);
     c.debug = IniGetB(d, "general", "debug", c.debug);
     LoadPad(d, "pad.right", c.right); LoadPad(d, "pad.left", c.left);
     ParseGrip(IniGet(d, "grip.left", "action", GripString(c.gripLeft)), c.gripLeft);
@@ -337,6 +343,9 @@ inline void WritePad(IniWriter& w, const char* name, const PadConfig& p) {
     w.Set("tap", TapName(p.tap));
     w.Set("tap_ms", p.tapMs);
     w.Set("tap_dist", p.tapDist);
+    w.Note("길게 누르기: 손가락을 움직이지 않고 hold_ms 동안 대고 있으면 이 클릭 (left | right | middle | none)", "long press: finger resting still for hold_ms = this click (left | right | middle | none)");
+    w.Set("hold", TapName(p.hold));
+    w.Set("hold_ms", p.holdMs);
     w.Note("탭 직후 다시 대고 끌면 왼쪽 버튼 유지(드래그)", "tap, then touch again and move = left button held (drag)");
     w.Set("tap_drag", p.tapDrag);
     w.Note("scroll 모드", "scroll mode (scroll_step: pad units per wheel notch, bigger = slower)");
@@ -371,6 +380,8 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Set("restore_on_exit", c.restoreOnExit);
     w.Note("로그온 시 자동 시작 작업(OnePad)을 첫 실행 때 스스로 등록", "register the logon task (OnePad) by itself on the first run");
     w.Set("autostart", c.autostart);
+    w.Note("1 = 설치 프로그램이 자동 시작을 이미 한 번 켰음 (예전 설치 프로그램의 오류 때문). 이후 업데이트는 위 설정을 그대로 둠", "1 = setup has already switched autostart on once (because of a bug in older installers); later updates leave the setting above alone");
+    w.Set("autostart_reset", c.autostartReset);
     w.Note("1 = 버튼 입력과 Steam의 반복 메시지까지 로그에 기록 (문제 추적용)", "1 = also log button presses and Steam's repeated messages (for tracking down a problem)");
     w.Set("debug", c.debug);
     w.Gap();
@@ -493,8 +504,8 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Gap();
 
     w.Section("lights");
-    w.Note("1 = 스틱 조명을 Windows 동적 조명 장치로 연결 (설정 > 개인 설정 > 동적 조명). 처음 색은 컨트롤러 기본 색. 멈춰 있는 색만 적용되고 움직이는 효과(무지개, 숨쉬기)는 따라가지 않음",
-           "1 = make the stick lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting); it starts with the controller's own colour. Steady colours only, animated effects (rainbow, breathing) are not followed");
+    w.Note("1 = 스틱 조명을 Windows 동적 조명 장치로 연결 (설정 > 개인 설정 > 동적 조명). 처음 색은 컨트롤러 기본 색. 움직이는 효과는 컨트롤러에 내장된 비슷한 효과로 표시",
+           "1 = make the stick lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting); it starts with the controller's own colour. Animated effects are shown with the controller's own version of them");
     w.Set("windows", c.lights.windows);
     w.Set("port", (int)c.lights.port);
     w.Gap();

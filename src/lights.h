@@ -43,13 +43,14 @@ public:
     static const wchar_t* Name() { return L"3D One controllers"; }
     void Start() { if (worker_.joinable()) return; stop_ = false; worker_ = std::thread([this] { Worker(); }); }
     void Stop() { { std::lock_guard<std::mutex> g(m_); stop_ = true; } cv_.notify_all(); if (worker_.joinable()) worker_.join(); }
+    bool Controlled() { std::lock_guard<std::mutex> g(m_); return !own_; }                         // Windows (or an app) is setting colours
     void Released() { std::lock_guard<std::mutex> g(m_); if (!own_) { own_ = true; Touch(); } }   // the device was unplugged
     void Hold(bool on) { std::lock_guard<std::mutex> g(m_); hold_ = on; cv_.notify_all(); }       // on: colours are remembered but not shown yet
     void Again() { std::lock_guard<std::mutex> g(m_); written_ = false; }                          // the controller came back
 
 private:
     // It is not known whether the controller keeps every colour in its flash memory, which wears out. So only a colour that has stood still
-    // this long is written: steady colours work, animated effects (rainbow, breathing) are not followed.
+    // this long is written: steady colours work, for animated ones the app uses the controller's own effects.
     static const int kSteadyMs = 1500;
 
     static void P16(std::vector<uint8_t>& v, uint32_t x) { v.push_back((uint8_t)x); v.push_back((uint8_t)(x >> 8)); }

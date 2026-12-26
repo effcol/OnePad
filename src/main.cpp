@@ -43,8 +43,11 @@ public:
         if (args.find("--config") != std::string::npos) { EnsureConfig(); ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return 0; }
         if (args.find("--autostart") != std::string::npos) {   // from the installer, which cannot start OnePad when it asks for a reboot
             EnsureConfig();
-            if (!ReadIni(cfgPath_).empty()) { LoadConfig(cfgPath_, cfg_); cfg_.autostart = true; SaveConfig(cfgPath_, cfg_); }   // on for everyone, updates included
-            Autostart::Install(); return 0;
+            if (ReadIni(cfgPath_).empty()) { Autostart::Install(); return 0; }   // unreadable: never overwrite it
+            LoadConfig(cfgPath_, cfg_);
+            if (!cfg_.autostartReset) { cfg_.autostart = cfg_.autostartReset = true; SaveConfig(cfgPath_, cfg_); }   // on once for everyone, then the user's choice counts
+            if (cfg_.autostart) Autostart::Install();
+            return 0;
         }
         if (!vendor_.Load()) { MessageBoxW(nullptr, Tr(L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"Cannot load sapjoyapis.dll. The DLL must be in the bin folder."), L"OnePad", MB_ICONERROR); return 1; }
         if (args.find("--restore") != std::string::npos) { RestoreOnly(); return 0; }
@@ -140,7 +143,7 @@ private:
             case WM_TIMER:
                 if (stopEvent_ && WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) { LOGI("stop event received (restart expected: keeping HidHide cloak so Steam cannot re-adopt the real pad)"); keepCloak_ = true; PostQuitMessage(0); return 0; }
                 if (++cloakTicks_ % 4 == 0) UpdateCloak(false);
-                TrackForeground();
+                TrackForeground(); FollowEffect();
                 ApplyEnabled();   // foreground may have changed (game <-> desktop)
                 if (++timerTicks_ % 4 == 0) { FollowSteam(); FollowLights(); UpdateTip(); }
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
@@ -235,6 +238,10 @@ private:
             else swprintf(lbl, 64, Tr(L"민감도: %s (%.2f)%s", L"Sensitivity: %s (%.2f)%s"), sensName[i], sens[i], def);
             bool on = scroll ? pc.scrollStep == steps[i] : std::fabs(pc.sensitivity - sens[i]) < 0.05;
             AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), base + 20 + i, lbl);
+        }
+        if (pc.mode == PadMode::Mouse) {
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(m, MF_STRING | (pc.hold != TapAction::None ? MF_CHECKED : 0), base + 30, Tr(L"길게 누르기 = 오른쪽 클릭", L"Long press = right click"));
         }
         return m;
     }
@@ -378,6 +385,7 @@ private:
             if (pc.mode == PadMode::Scroll) pc.scrollStep = steps[i]; else pc.sensitivity = sens[i];
         }
 
+        else if (id == ID_PAD_R + 30 || id == ID_PAD_L + 30) { PadConfig& pc = id == ID_PAD_R + 30 ? cfg_.right : cfg_.left; pc.hold = pc.hold == TapAction::None ? TapAction::Right : TapAction::None; }
         else if (id == ID_DESKTOP_STEAM) cfg_.deck.padsToSteam = cfg_.deck.buttonsToSteam = DesktopToSteam() ? "games_only" : "always";
         else if (id == ID_HAPTIC_R) cfg_.right.haptics = !cfg_.right.haptics;
         else if (id == ID_HAPTIC_L) cfg_.left.haptics = !cfg_.left.haptics;
@@ -713,7 +721,7 @@ private:
     void StopLights() {
         if (!lightsRunning_) return;
         UnplugLights();
-        usbipLights_.Stop(); lamps_.Stop(); lightsRunning_ = false;
+        usbipLights_.Stop(); lamps_.Stop(); lightsRunning_ = false; effect_ = 0;
         SetLights(nullptr);
     }
     bool ResetLights() {   // colour and effect as in the backup, checked by reading it back. The brightness is the user's own choice in the maker's app
@@ -727,12 +735,28 @@ private:
         }
         return ok;
     }
-    void SetLights(const Rgb* c) {   // null = as they were. Written to both halves (one may be detached); effect and brightness stay the user's
+    void SetLights(const Rgb* c) {   // null = as they were
+        std::lock_guard<std::mutex> g(lightsMutex_); windowsColor_ = c != nullptr; if (c) lightColor_ = *c; WriteLights();
+    }
+    void WriteLights() {   // to both halves (one may be detached); the brightness stays the user's
         bool all = lightsStale_.exchange(false);   // the controller was away: it may show something else by now
         for (int i = 0; i < 2; i++) if (hasLight_[i]) {
-            LightEffect e = ownLight_[i]; if (c) e.color = *c;
+            LightEffect e = ownLight_[i];
+            if (effect_) { e.effect = effect_; e.speed = (int8_t)std::clamp(windowsLight_.speed, 1, 10); e.color = windowsLight_.color; e.brightness = (int8_t)std::max(1, e.brightness * std::clamp(windowsLight_.brightness, 0, 100) / 100); }
+            else if (windowsColor_) e.color = lightColor_;
             if ((all || !(e == shownLight_[i])) && vendor_.SetLight(i ? SapRight : SapLeft, e) >= 0) shownLight_[i] = e;   // no needless writes
         }
+    }
+    // An animated effect chosen in Windows: let the controller run its own version of it. One write each time the choice changes.
+    void FollowEffect() {
+        if (!lightsRunning_) return;
+        WindowsLight w; uint8_t want = lightsNamed_ && usbipLights_.Attached() && lamps_.Controlled() && ReadWindowsLight(LightsKnownToWindows(), w) ? ControllerEffect(w.effect) : 0;
+        std::lock_guard<std::mutex> g(lightsMutex_);
+        bool same = want == effect_ && (!want || (w.speed == windowsLight_.speed && w.brightness == windowsLight_.brightness && w.color == windowsLight_.color));
+        if (same) return;
+        if (!want && effect_ && lamps_.Controlled()) { windowsColor_ = true; lightColor_ = w.color; }   // back to a steady colour: this one, until Windows sends it
+        effect_ = want; windowsLight_ = w; LOGI("lights: effect %d of Windows -> %d of the controller, speed %d", w.effect, want, w.speed);
+        WriteLights();
     }
 
     // ---- firmware / device node management (main thread) ----
@@ -868,7 +892,7 @@ private:
     Engine engine_{out_};
     Vendor vendor_;
     DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; EyeHint eyeHint_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
-    LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2], shownLight_[2]; std::atomic<bool> lightsStale_{false}; bool lightsAsked_ = false; int lightsTries_ = 0; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false, lightsNamed_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
+    LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2], shownLight_[2]; std::mutex lightsMutex_; WindowsLight windowsLight_; uint8_t effect_ = 0; bool windowsColor_ = false; Rgb lightColor_{0, 0, 0}; std::atomic<bool> lightsStale_{false}; bool lightsAsked_ = false; int lightsTries_ = 0; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false, lightsNamed_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;

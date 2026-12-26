@@ -36,14 +36,28 @@ inline bool KeepLightBackup(bool right, const LightEffect& now) {
 
 // Windows keeps the Dynamic Lighting settings of every device in the registry. This is what its Settings page writes (seen on Windows 11 26300), but it is
 // not documented, so: only colour and effect of OnePad's own device, and nothing depends on it. `instance` = HID\VID_...\...
-inline bool SetWindowsLightColor(const std::wstring& instance, Rgb c) {
+inline std::wstring WindowsLightKey(const std::wstring& instance) {
     std::wstring key = L"Software\\Microsoft\\Lighting\\Devices\\"; for (wchar_t ch : instance) key += ch == L'\\' ? L'#' : ch;
-    key += L"#{4d1e55b2-f16f-11cf-88cb-001111000030}";   // the device interface path: GUID_DEVINTERFACE_HID
-    HKEY k; if (RegCreateKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS) return false;
+    return key + L"#{4d1e55b2-f16f-11cf-88cb-001111000030}";   // the device interface path: GUID_DEVINTERFACE_HID
+}
+inline bool SetWindowsLightColor(const std::wstring& instance, Rgb c) {
+    HKEY k; if (RegCreateKeyExW(HKEY_CURRENT_USER, WindowsLightKey(instance).c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS) return false;
     struct { const wchar_t* name; DWORD v; } vals[] = {{L"Color", 0xFF000000u | c.b << 16 | c.g << 8 | c.r}, {L"UseSystemAccentColor", 0}, {L"EffectType", 0}, {L"EffectMode", 0}, {L"Brightness", 100}};
     bool ok = true; for (auto& x : vals) ok = RegSetValueExW(k, x.name, 0, REG_DWORD, (const BYTE*)&x.v, sizeof x.v) == ERROR_SUCCESS && ok;
     RegCloseKey(k); return ok;
 }
+// What is chosen there now. The animated effects of Windows cannot be followed colour by colour, but the controller has some of its own that come close.
+struct WindowsLight { int effect = 0, speed = 5, brightness = 100; Rgb color{0, 0, 0}; };
+inline bool ReadWindowsLight(const std::wstring& instance, WindowsLight& w) {
+    std::wstring key = WindowsLightKey(instance); auto get = [&](const wchar_t* n, DWORD& v) { DWORD s = sizeof v; return RegGetValueW(HKEY_CURRENT_USER, key.c_str(), n, RRF_RT_REG_DWORD, nullptr, &v, &s) == ERROR_SUCCESS; };
+    DWORD v; if (!get(L"EffectType", v)) return false;
+    w.effect = (int)v; if (get(L"Speed", v)) w.speed = (int)v; if (get(L"Brightness", v)) w.brightness = (int)v;
+    if (get(L"Color", v)) w.color = Rgb{(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16)};
+    return true;
+}
+// Windows: 0 solid, 1 breathing, 2 rainbow, 4 wave, 5 wheel, 6 gradient. Controller (tried on a 3D One): 1 steady, 2 breathing, 3 all lights through the colours,
+// 4 rainbow running around the sticks. 0 = nothing that fits, show the steady colour.
+inline uint8_t ControllerEffect(int windows) { return windows == 1 ? 2 : windows == 2 ? 3 : windows == 4 || windows == 5 ? 4 : 0; }
 // Which device Windows was given the default colour for: once per device, after that the choice made in Windows counts.
 inline std::wstring LightsKnownToWindows() { wchar_t b[256] = L""; GetPrivateProfileStringW(L"windows", L"device", L"", b, 256, LightBackupPath().c_str()); return b; }
 inline void SetLightsKnownToWindows(const std::wstring& instance) { WritePrivateProfileStringW(L"windows", L"device", instance.c_str(), LightBackupPath().c_str()); }
