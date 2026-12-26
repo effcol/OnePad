@@ -1,0 +1,80 @@
+// OnePad - what the maker's software does with the two system buttons of the 3D One, and how to keep it from doing so.
+//
+// The Windows service GearService ("3D Zone Service") watches the controller: when the abxylute button (Home) is let go it starts the game
+// launcher 3D Zone, for the settings button (Setup) the sidebar app Prd.exe - each only if it is not running yet. While Prd.exe runs, hidden or
+// not, it shows and hides its sidebar at the settings button by itself.
+// So the service is paused while OnePad runs and started again when it exits; nothing is changed permanently. If only one of the two is
+// switched off, OnePad opens the other one in the service's place.
+#pragma once
+#include "common.h"
+#include "hidhide.h"
+#include <atomic>
+
+namespace onepad {
+
+class MakerButtons {
+public:
+    enum { Home = 1, Setup = 2 };
+    static bool Installed() { SC_HANDLE s = Service(SERVICE_QUERY_STATUS); if (!s) return false; CloseServiceHandle(s); return true; }
+
+    void SetOptions(bool homeOpens, bool setupOpens) { homeOpens_ = homeOpens; setupOpens_ = setupOpens; Tick(); }
+    // Every two seconds: the maker's own task starts the service again after sleep, and 3D Zone starts the sidebar app.
+    void Tick() {
+        bool pause = !homeOpens_ || !setupOpens_;
+        if (pause && Running()) { paused_ = Control(true); LOGI("maker buttons: GearService %s", paused_ ? "paused while OnePad runs" : "could not be paused"); }
+        else if (!pause && paused_) Resume();
+        if (!setupOpens_ && ProcessRunning(L"Prd.exe") && !HasWindow(L"Prd.exe")) {   // idle in the background: it would open at the next press
+            if (++idle_ == 2) { LOGI("maker buttons: closing the idle sidebar app"); Launch(L"\"" + Dir() + L"Settings\\Prd.exe\" Close"); }
+            if (idle_ > 15) idle_ = 0;   // still there half a minute later: ask again
+        } else idle_ = 0;
+    }
+    // Which button was let go, 0 = none. Called for every controller report.
+    int Released(uint8_t buttons1) {
+        uint8_t was = last_.exchange(buttons1), up = was & (uint8_t)~buttons1; return (up & 0x40 ? Home : 0) | (up & 0x80 ? Setup : 0);
+    }
+    void Open(int button) {   // in the service's place
+        if (!paused_) return;
+        if ((button & Home) && homeOpens_ && !ProcessRunning(L"gear.exe")) Launch(L"cmd.exe /s /c \"\"" + Dir() + L"GearLaunch.bat\"\"");   // doubled: cmd drops the outer quotes, "(x86)" needs the inner ones
+        if ((button & Setup) && setupOpens_ && !ProcessRunning(L"Prd.exe")) Launch(L"\"" + Dir() + L"Settings\\Prd.exe\" Main");
+    }
+    void Resume() { if (paused_) { paused_ = false; LOGI("maker buttons: GearService %s", Control(false) ? "started again" : "could not be started"); } }
+
+    // Windows' own setting (Settings > Gaming > Game Bar): the controller's guide button opens the Game Bar. On when it was never touched.
+    static bool GameBarButton() { DWORD v = 1, n = sizeof v; RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\GameBar", L"UseNexusForGameBarEnabled", RRF_RT_REG_DWORD, nullptr, &v, &n); return v != 0; }
+    static bool SetGameBarButton(bool on) {
+        DWORD v = on ? 1 : 0; return RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\GameBar", L"UseNexusForGameBarEnabled", REG_DWORD, &v, sizeof v) == ERROR_SUCCESS;
+    }
+private:
+    static std::wstring Dir() { return L"C:\\Program Files (x86)\\Gear\\"; }
+    static SC_HANDLE Service(DWORD access) {
+        SC_HANDLE m = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT); if (!m) return nullptr;
+        SC_HANDLE s = OpenServiceW(m, L"GearService", access); CloseServiceHandle(m); return s;
+    }
+    static bool Running() {
+        SC_HANDLE s = Service(SERVICE_QUERY_STATUS); if (!s) return false;
+        SERVICE_STATUS st{}; bool r = QueryServiceStatus(s, &st) && st.dwCurrentState == SERVICE_RUNNING; CloseServiceHandle(s); return r;
+    }
+    static bool Control(bool stop) {
+        SC_HANDLE s = Service(SERVICE_START | SERVICE_STOP); if (!s) return false;
+        SERVICE_STATUS st{}; bool r = stop ? ControlService(s, SERVICE_CONTROL_STOP, &st) != 0 : StartServiceW(s, 0, nullptr) || GetLastError() == ERROR_SERVICE_ALREADY_RUNNING;
+        CloseServiceHandle(s); return r;
+    }
+    static bool HasWindow(const wchar_t* exe) {   // a visible window of that program
+        struct Ctx { const wchar_t* exe; bool found; } c{exe, false};
+        EnumWindows([](HWND w, LPARAM l) -> BOOL {
+            Ctx& c = *(Ctx*)l; if (!IsWindowVisible(w)) return TRUE;
+            DWORD pid = 0; GetWindowThreadProcessId(w, &pid); HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid); if (!h) return TRUE;
+            wchar_t p[MAX_PATH] = L""; DWORD n = MAX_PATH; if (QueryFullProcessImageNameW(h, 0, p, &n)) { const wchar_t* b = wcsrchr(p, L'\\'); if (b && !_wcsicmp(b + 1, c.exe)) c.found = true; }
+            CloseHandle(h); return !c.found;
+        }, (LPARAM)&c);
+        return c.found;
+    }
+    static void Launch(std::wstring cmd) {
+        STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{}; std::wstring dir = Dir();
+        bool ok = CreateProcessW(nullptr, &cmd[0], nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi) != 0;
+        LOGI("maker buttons: %s%s", Narrow(cmd).c_str(), ok ? "" : " could not be started"); if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+    }
+    bool homeOpens_ = true, setupOpens_ = true, paused_ = false; int idle_ = 0; std::atomic<uint8_t> last_{0};
+};
+
+} // namespace onepad

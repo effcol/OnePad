@@ -128,6 +128,7 @@ struct DeckConfig {
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
 struct Screen3DConfig { std::string dot = "always"; };                   // AstraDepth3D's green/orange dot: always | problems | never
+struct ButtonsConfig { bool homeOpensZone = true, setupOpensSidebar = true; };   // what the maker's software does with them (makerbuttons.h)
 struct LightsConfig { bool windows = true; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
@@ -138,6 +139,7 @@ struct Config {
     HidHideConfig hidhide;
     XboxHideConfig xbox;
     LightsConfig lights;
+    ButtonsConfig buttons;
     Screen3DConfig screen3d;
     bool enabled = true;
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
@@ -296,6 +298,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     c.hidhide.directApps.clear();
     for (auto& a : Split(IniGet(d, "hidhide", "direct_apps", ""), ';')) { std::string t = Trim(a); if (!t.empty()) c.hidhide.directApps.push_back(t); }
     c.screen3d.dot = Lower(IniGet(d, "screen3d", "dot", c.screen3d.dot));
+    c.buttons.homeOpensZone = IniGetB(d, "buttons", "abxylute_opens_3dzone", c.buttons.homeOpensZone); c.buttons.setupOpensSidebar = IniGetB(d, "buttons", "settings_opens_sidebar", c.buttons.setupOpensSidebar);
     c.lights.windows = IniGetB(d, "lights", "windows", c.lights.windows); c.lights.port = (uint16_t)IniGetI(d, "lights", "port", c.lights.port);
     c.xbox.mode = Lower(IniGet(d, "xbox", "hide", c.xbox.mode));
     c.deck.viewByte = IniGetI(d, "deck.buttons", "view_byte", c.deck.viewByte); c.deck.viewMask = (int)strtol(IniGet(d, "deck.buttons", "view_mask", "0x02").c_str(), nullptr, 0);
@@ -501,6 +504,13 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
            "While one is in front nothing is sent to Steam and only OnePad's own pad engine (mouse/click) runs. If the app is launched from Steam, turn Steam Input off for it in Steam.");
     w.Note("예: direct_apps=D:\\Ryujinx\\Ryujinx.exe;D:\\Dolphin Emulator\\Dolphin.exe", "e.g. direct_apps=D:\\Ryujinx\\Ryujinx.exe;D:\\Dolphin Emulator\\Dolphin.exe");
     w.Set("direct_apps", JoinApps(c.hidhide.directApps));
+    w.Gap();
+
+    w.Section("buttons");
+    w.Note("0 = abxylute 버튼이 3D Zone(게임 실행기)을 열지 않음 / 설정 버튼이 사이드바를 열지 않음. OnePad가 실행되는 동안만 제조사 서비스(GearService)를 멈추며, 종료하면 되돌림",
+           "0 = the abxylute button does not open 3D Zone (game launcher) / the settings button does not open the sidebar. Works by pausing the maker's service (GearService) while OnePad runs");
+    w.Set("abxylute_opens_3dzone", c.buttons.homeOpensZone);
+    w.Set("settings_opens_sidebar", c.buttons.setupOpensSidebar);
     w.Gap();
 
     w.Section("lights");
