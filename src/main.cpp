@@ -40,6 +40,9 @@ public:
         LOGI("==== OnePad start (elevated=%d) args='%s'", IsElevated() ? 1 : 0, args.c_str());
         SetUiLang(Lower(IniGet(ReadIni(cfgPath_), "general", "language", "auto")));   // first: message boxes may follow right away
         if (args.find("--config") != std::string::npos) { EnsureConfig(); ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return 0; }
+        if (args.find("--autostart") != std::string::npos) {   // from the installer, which cannot start OnePad when it asks for a reboot
+            LoadConfig(cfgPath_, cfg_); if (cfg_.autostart) Autostart::Install(); return 0;
+        }
         if (!vendor_.Load()) { MessageBoxW(nullptr, Tr(L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"Cannot load sapjoyapis.dll. The DLL must be in the bin folder."), L"OnePad", MB_ICONERROR); return 1; }
         if (args.find("--restore") != std::string::npos) { RestoreOnly(); return 0; }
         if (args.find("--uninstall") != std::string::npos) {   // stop a running instance, drop the logon task, restore the controller
@@ -253,6 +256,11 @@ private:
         AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 마우스 보정 중...", L"Calibrating gyro mouse...") : Tr(L"자이로 마우스 보정 (기기를 내려놓고 2초)", L"Calibrate gyro mouse (put the device down for 2 seconds)"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로", L"Gyro"));
+        HMENU light = CreatePopupMenu();
+        LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
+        AppendMenuW(light, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"Windows에서 색상 제어 (동적 조명)", L"Let Windows control the colour (Dynamic Lighting)"));
+        AppendMenuW(light, MF_STRING | (canReset ? 0 : MF_GRAYED), ID_LIGHTS_RESET, Tr(L"기본 색상 복원", L"Restore default colour"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)light, Tr(L"조명", L"Lighting"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
@@ -267,20 +275,20 @@ private:
             AppendMenuW(menu, MF_STRING | (cfg_.deck.steamOnly ? MF_CHECKED : 0), ID_STEAM_ONLY, Tr(L"Steam 실행 중에만 연결", L"Connect only while Steam is running"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
-        AppendMenuW(menu, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
-        AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
-        AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
-        AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        HMENU set = CreatePopupMenu();
+        AppendMenuW(set, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
+        AppendMenuW(set, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
+        AppendMenuW(set, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
+        AppendMenuW(set, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(set, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)set, Tr(L"설정", L"Settings"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
-        AppendMenuW(menu, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"스틱 조명을 Windows에서 제어 (동적 조명)", L"Let Windows control the stick lights (Dynamic Lighting)"));
-        LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
-        AppendMenuW(menu, MF_STRING | (canReset ? 0 : MF_GRAYED), ID_LIGHTS_RESET, Tr(L"조명 기본 색상 복원", L"Restore default light colour"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
         AppendMenuW(lang, MF_STRING | (cfg_.language != "en" && cfg_.language != "ko" ? MF_CHECKED : 0), ID_LANG + 0, Tr(L"자동 (Windows 언어)", L"Auto (Windows language)"));
         AppendMenuW(lang, MF_STRING | (cfg_.language == "en" ? MF_CHECKED : 0), ID_LANG + 1, L"English");
         AppendMenuW(lang, MF_STRING | (cfg_.language == "ko" ? MF_CHECKED : 0), ID_LANG + 2, L"한국어");
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)lang, L"Language / 언어");
+        AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_EXIT, Tr(L"종료", L"Exit"));
         POINT pt; GetCursorPos(&pt); SetForegroundWindow(hwnd_);

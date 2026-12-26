@@ -353,7 +353,7 @@ inline std::string JoinApps(const std::vector<std::string>& v) { std::string s; 
 inline bool SaveConfig(const std::wstring& path, const Config& c) {
     IniWriter w;
     w.Note("OnePad 설정 - abxylute 3D One 터치패드/백버튼/자이로 변환 서비스", "OnePad settings - abxylute 3D One trackpad / back button / gyro translation service");
-    w.Note("저장 후 트레이 메뉴의 '설정 다시 읽기' 또는 서비스 재시작", "after saving: tray menu > 'Reload settings', or restart OnePad");
+    w.Note("저장 후 트레이 메뉴 > 설정 > '설정 다시 읽기' 또는 서비스 재시작", "after saving: tray menu > Settings > 'Reload settings', or restart OnePad");
     w.Gap();
 
     w.Section("general");
