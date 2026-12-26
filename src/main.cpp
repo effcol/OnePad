@@ -742,20 +742,21 @@ private:
         bool all = lightsStale_.exchange(false);   // the controller was away: it may show something else by now
         for (int i = 0; i < 2; i++) if (hasLight_[i]) {
             LightEffect e = ownLight_[i];
-            if (effect_) { e.effect = effect_; e.speed = (int8_t)std::clamp(windowsLight_.speed, 1, 10); e.color = windowsLight_.color; e.brightness = (int8_t)std::max(1, e.brightness * std::clamp(windowsLight_.brightness, 0, 100) / 100); }
+            if (effect_) { e.effect = effect_; e.speed = 5; e.color = windowsLight_.color; e.brightness = (int8_t)std::max(1, e.brightness * std::clamp(windowsLight_.brightness, 0, 100) / 100); }
             else if (windowsColor_) e.color = lightColor_;
             if ((all || !(e == shownLight_[i])) && vendor_.SetLight(i ? SapRight : SapLeft, e) >= 0) shownLight_[i] = e;   // no needless writes
         }
     }
-    // An animated effect chosen in Windows: let the controller run its own version of it. One write each time the choice changes.
+    // An animated effect chosen in Windows: let the controller run its own version of it. One write each time the choice
+    // changes, which starts the animation again. The speed is fixed: 1 to 10 look the same on a 3D One, 0 was not tried.
     void FollowEffect() {
         if (!lightsRunning_) return;
         WindowsLight w; uint8_t want = lightsNamed_ && usbipLights_.Attached() && lamps_.Controlled() && ReadWindowsLight(LightsKnownToWindows(), w) ? ControllerEffect(w.effect) : 0;
         std::lock_guard<std::mutex> g(lightsMutex_);
-        bool same = want == effect_ && (!want || (w.speed == windowsLight_.speed && w.brightness == windowsLight_.brightness && w.color == windowsLight_.color));
+        bool same = want == effect_ && (!want || (w.brightness == windowsLight_.brightness && w.color == windowsLight_.color));
         if (same) return;
         if (!want && effect_ && lamps_.Controlled()) { windowsColor_ = true; lightColor_ = w.color; }   // back to a steady colour: this one, until Windows sends it
-        effect_ = want; windowsLight_ = w; LOGI("lights: effect %d of Windows -> %d of the controller, speed %d", w.effect, want, w.speed);
+        effect_ = want; windowsLight_ = w; LOGI("lights: effect %d of Windows -> %d of the controller", w.effect, want);
         WriteLights();
     }
 

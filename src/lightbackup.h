@@ -47,11 +47,11 @@ inline bool SetWindowsLightColor(const std::wstring& instance, Rgb c) {
     RegCloseKey(k); return ok;
 }
 // What is chosen there now. The animated effects of Windows cannot be followed colour by colour, but the controller has some of its own that come close.
-struct WindowsLight { int effect = 0, speed = 5, brightness = 100; Rgb color{0, 0, 0}; };
+struct WindowsLight { int effect = 0, brightness = 100; Rgb color{0, 0, 0}; };
 inline bool ReadWindowsLight(const std::wstring& instance, WindowsLight& w) {
     std::wstring key = WindowsLightKey(instance); auto get = [&](const wchar_t* n, DWORD& v) { DWORD s = sizeof v; return RegGetValueW(HKEY_CURRENT_USER, key.c_str(), n, RRF_RT_REG_DWORD, nullptr, &v, &s) == ERROR_SUCCESS; };
     DWORD v; if (!get(L"EffectType", v)) return false;
-    w.effect = (int)v; if (get(L"Speed", v)) w.speed = (int)v; if (get(L"Brightness", v)) w.brightness = (int)v;
+    w.effect = (int)v; if (get(L"Brightness", v)) w.brightness = (int)v;
     if (get(L"Color", v)) w.color = Rgb{(uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16)};
     return true;
 }
