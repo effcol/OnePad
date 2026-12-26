@@ -40,10 +40,11 @@ public:
         m.onGetReport = [this](uint8_t, uint8_t type, uint8_t id, std::vector<uint8_t>& out) { return GetReport(type, id, out); };
         return m;
     }
-    static const wchar_t* Name() { return L"3D One controller lights"; }
+    static const wchar_t* Name() { return L"3D One controllers"; }
     void Start() { if (worker_.joinable()) return; stop_ = false; worker_ = std::thread([this] { Worker(); }); }
     void Stop() { { std::lock_guard<std::mutex> g(m_); stop_ = true; } cv_.notify_all(); if (worker_.joinable()) worker_.join(); }
     void Released() { std::lock_guard<std::mutex> g(m_); if (!own_) { own_ = true; Touch(); } }   // the device was unplugged
+    void Hold(bool on) { std::lock_guard<std::mutex> g(m_); hold_ = on; cv_.notify_all(); }       // on: colours are remembered but not shown yet
     void Again() { std::lock_guard<std::mutex> g(m_); written_ = false; }                          // the controller came back
 
 private:
@@ -87,7 +88,7 @@ private:
     void Worker() {
         std::unique_lock<std::mutex> g(m_);
         while (!stop_) {
-            uint64_t now = GetTickCount64(); bool due = !written_ ? !own_ : own_ != lastOwn_ || (!own_ && !(shown_ == last_));
+            uint64_t now = GetTickCount64(); bool due = hold_ ? false : !written_ ? !own_ : own_ != lastOwn_ || (!own_ && !(shown_ == last_));
             if (!due) { cv_.wait_for(g, std::chrono::milliseconds(1000)); continue; }
             if (now < changed_ + kSteadyMs) { cv_.wait_for(g, std::chrono::milliseconds(changed_ + kSteadyMs - now)); continue; }
             Rgb c = last_ = shown_; bool own = lastOwn_ = own_; written_ = true;
@@ -97,7 +98,7 @@ private:
 
     static const int kWidth = 276000, kHeight = 132000, kDepth = 24000;
     std::mutex m_; std::condition_variable cv_; std::thread worker_; bool stop_ = false;
-    Rgb next_{0, 0, 0}, shown_{0, 0, 0}, last_{0, 0, 0}; bool own_ = true, lastOwn_ = true, written_ = false; uint64_t changed_ = 0;
+    Rgb next_{0, 0, 0}, shown_{0, 0, 0}, last_{0, 0, 0}; bool own_ = true, lastOwn_ = true, written_ = false, hold_ = false; uint64_t changed_ = 0;
 };
 
 } // namespace onepad

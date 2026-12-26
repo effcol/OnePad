@@ -50,7 +50,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 자이로 → 마우스 (데스크톱, 선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 → 보정 | ✅ |
 | 왼쪽/오른쪽 컨트롤러의 배터리 잔량을 트레이 메뉴와 툴팁에 표시 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
-| 선택: 스틱 조명 색상을 Windows 동적 조명으로 제어 (트레이 메뉴, 기본 꺼짐). 양쪽 스틱은 같은 색이며 멈춰 있는 색만 적용. 원래 설정을 먼저 저장하며 트레이 → "조명 기본 색상 복원"으로 복원 | ✅ |
+| **스틱 조명 색상을 Windows 동적 조명으로 제어** (설정 → 개인 설정 → 동적 조명 → "3D One controllers"). 처음에는 원래 색 그대로이며, 멈춰 있는 색만 적용(움직이는 효과 제외). 트레이 → "조명 기본 색상 복원"으로 원래 색 복원, 트레이에서 끌 수 있음 | ✅ |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
 | 같은 문제가 있는 다른 SDL 프로그램용 실행기 `sdl-launch.exe` ([설정](#설정) 참고) | ✅ |
 | 선택: 가상 Steam Deck 컨트롤러를 Steam 실행 중에만 연결 (트레이 → "Steam 실행 중에만 연결", 기본 꺼짐). Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음 | ✅ |
@@ -166,7 +166,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Gyro → mouse on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro → Calibrate | ✅ |
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
-| Optional: colour of the stick lights set by Windows Dynamic Lighting (tray menu, off by default). Both sticks share one colour; steady colours only. The original settings are saved first; tray → "Restore default light colour" brings them back | ✅ |
+| **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One controllers"). They keep their own colour until you choose another; steady colours only, no animated effects. Tray → "Restore default light colour" brings the original back; can be switched off in the tray | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
 | Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |

@@ -124,7 +124,7 @@ struct DeckConfig {
 };
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
-struct LightsConfig { bool windows = false; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
+struct LightsConfig { bool windows = true; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
 // These are the defaults written when there is no onepad.ini. The installer copies config/onepad.ini instead: keep the two the same.
@@ -485,8 +485,8 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Gap();
 
     w.Section("lights");
-    w.Note("1 = 컨트롤러 조명을 Windows 동적 조명 장치로 연결 (설정 > 개인 설정 > 동적 조명). 멈춰 있는 색만 적용되고 움직이는 효과(무지개, 숨쉬기)는 따라가지 않음",
-           "1 = make the controller lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting). Steady colours only, animated effects (rainbow, breathing) are not followed");
+    w.Note("1 = 스틱 조명을 Windows 동적 조명 장치로 연결 (설정 > 개인 설정 > 동적 조명). 처음 색은 컨트롤러 기본 색. 멈춰 있는 색만 적용되고 움직이는 효과(무지개, 숨쉬기)는 따라가지 않음",
+           "1 = make the stick lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting); it starts with the controller's own colour. Steady colours only, animated effects (rainbow, breathing) are not followed");
     w.Set("windows", c.lights.windows);
     w.Set("port", (int)c.lights.port);
     w.Gap();

@@ -34,4 +34,18 @@ inline bool KeepLightBackup(bool right, const LightEffect& now) {
     return LoadLightBackup(right, old) && old == now;   // read back from disk
 }
 
+// Windows keeps the Dynamic Lighting settings of every device in the registry. This is what its Settings page writes (seen on Windows 11 26300), but it is
+// not documented, so: only colour and effect of OnePad's own device, and nothing depends on it. `instance` = HID\VID_...\...
+inline bool SetWindowsLightColor(const std::wstring& instance, Rgb c) {
+    std::wstring key = L"Software\\Microsoft\\Lighting\\Devices\\"; for (wchar_t ch : instance) key += ch == L'\\' ? L'#' : ch;
+    key += L"#{4d1e55b2-f16f-11cf-88cb-001111000030}";   // the device interface path: GUID_DEVINTERFACE_HID
+    HKEY k; if (RegCreateKeyExW(HKEY_CURRENT_USER, key.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) != ERROR_SUCCESS) return false;
+    struct { const wchar_t* name; DWORD v; } vals[] = {{L"Color", 0xFF000000u | c.b << 16 | c.g << 8 | c.r}, {L"UseSystemAccentColor", 0}, {L"EffectType", 0}, {L"EffectMode", 0}, {L"Brightness", 100}};
+    bool ok = true; for (auto& x : vals) ok = RegSetValueExW(k, x.name, 0, REG_DWORD, (const BYTE*)&x.v, sizeof x.v) == ERROR_SUCCESS && ok;
+    RegCloseKey(k); return ok;
+}
+// Which device Windows was given the default colour for: once per device, after that the choice made in Windows counts.
+inline std::wstring LightsKnownToWindows() { wchar_t b[256] = L""; GetPrivateProfileStringW(L"windows", L"device", L"", b, 256, LightBackupPath().c_str()); return b; }
+inline void SetLightsKnownToWindows(const std::wstring& instance) { WritePrivateProfileStringW(L"windows", L"device", instance.c_str(), LightBackupPath().c_str()); }
+
 } // namespace onepad
