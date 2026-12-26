@@ -114,6 +114,7 @@ struct DeckConfig {
     double gyroScale = 1.0;
     bool homeIsGuide = true;
     double rumbleGain = 1.0;
+    std::string steamHaptics = "off";      // Steam's trackpad ticks and clicks: off | rumble | pulse (see haptics.h)
     int viewByte = 3, viewMask = 0x02, menuByte = 3, menuMask = 0x01;   // vendor button byte (1-4) and mask for View / Menu
     int padPressure = 0;                   // pressure reported while a pad is touched (0 = touch only, never a click)
     int tapPressure = 32767;               // pressure sent during the tap click pulse (Steam judges trackpad clicks by pressure)
@@ -124,6 +125,7 @@ struct DeckConfig {
 };
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
+struct Screen3DConfig { std::string dot = "always"; };                   // AstraDepth3D's green/orange dot: always | problems | never
 struct LightsConfig { bool windows = true; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
@@ -134,6 +136,7 @@ struct Config {
     HidHideConfig hidhide;
     XboxHideConfig xbox;
     LightsConfig lights;
+    Screen3DConfig screen3d;
     bool enabled = true;
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
     bool restoreOnExit = true;
@@ -281,10 +284,12 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     k.gyroScale = IniGetD(d, "deck", "gyro_scale", k.gyroScale);
     k.homeIsGuide = IniGetB(d, "deck", "home_is_guide", k.homeIsGuide);
     k.rumbleGain = IniGetD(d, "deck", "rumble_gain", k.rumbleGain);
+    k.steamHaptics = Lower(IniGet(d, "deck", "steam_haptics", k.steamHaptics));
     c.hidhide.mode = Lower(IniGet(d, "hidhide", "mode", c.hidhide.mode));
     c.hidhide.graceSec = IniGetI(d, "hidhide", "grace_s", c.hidhide.graceSec);
     c.hidhide.directApps.clear();
     for (auto& a : Split(IniGet(d, "hidhide", "direct_apps", ""), ';')) { std::string t = Trim(a); if (!t.empty()) c.hidhide.directApps.push_back(t); }
+    c.screen3d.dot = Lower(IniGet(d, "screen3d", "dot", c.screen3d.dot));
     c.lights.windows = IniGetB(d, "lights", "windows", c.lights.windows); c.lights.port = (uint16_t)IniGetI(d, "lights", "port", c.lights.port);
     c.xbox.mode = Lower(IniGet(d, "xbox", "hide", c.xbox.mode));
     c.deck.viewByte = IniGetI(d, "deck.buttons", "view_byte", c.deck.viewByte); c.deck.viewMask = (int)strtol(IniGet(d, "deck.buttons", "view_mask", "0x02").c_str(), nullptr, 0);
@@ -447,6 +452,9 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Note("1 = Home 버튼을 Steam 버튼, Setup 버튼을 QAM(...)으로; 0 = 반대", "1 = Home is the Steam button and Setup is QAM (...); 0 = the other way round");
     w.Set("home_is_guide", k.homeIsGuide);
     w.Set("rumble_gain", k.rumbleGain, 2);
+    w.Note("Steam 트랙패드 햅틱(틱, 클릭): off | rumble (짧은 진동, 세기 조절됨) | pulse (컨트롤러의 짧은 펄스, 세기 고정)",
+           "Steam's trackpad haptics (ticks and clicks): off | rumble (very short rumble, strength varies) | pulse (the controller's own short pulse, one strength)");
+    w.Set("steam_haptics", k.steamHaptics);
     w.Note("패드 터치 중 보고하는 압력 (0 = 터치만, 클릭으로 보지 않음)", "pressure reported while a pad is touched (0 = touch only, never taken for a click)");
     w.Set("pad_pressure", k.padPressure);
     w.Note("탭 클릭 펄스 동안 보내는 압력 (Steam은 트랙패드 클릭을 압력으로 판단)", "pressure sent during the tap click pulse (Steam judges trackpad clicks by pressure)");
@@ -489,6 +497,12 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
            "1 = make the stick lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting); it starts with the controller's own colour. Steady colours only, animated effects (rainbow, breathing) are not followed");
     w.Set("windows", c.lights.windows);
     w.Set("port", (int)c.lights.port);
+    w.Gap();
+
+    w.Section("screen3d");
+    w.Note("AstraDepth3D가 3D 모드에서 화면 위쪽에 보이는 녹색/주황색 점: always (항상 표시) | problems (눈 위치가 맞지 않을 때만) | never (숨김)",
+           "the green/orange dot AstraDepth3D shows at the top of the screen in 3D mode: always | problems (only while your eyes are out of position) | never");
+    w.Set("dot", c.screen3d.dot);
     w.Gap();
 
     w.Section("xbox");

@@ -166,7 +166,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Gyro → mouse on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro → Calibrate | ✅ |
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
-| **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One controllers"). They keep their own colour until you choose another; steady colours only, no animated effects. Tray → Lighting → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
+| **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One controllers"). They keep their own colour until you choose another; steady colours only, no animated effects. Tray → Lights → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
 | Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |

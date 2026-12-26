@@ -6,6 +6,7 @@
 #include "output.h"
 #include "engine.h"
 #include "deck.h"
+#include "eyehint.h"
 #include "lights.h"
 #include "hidhide.h"
 #include "autostart.h"
@@ -24,7 +25,7 @@ const UINT WM_DECK = WM_APP + 14;
 const UINT ID_TIMER = 1;
 
 enum MenuId {
-    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
+    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320,
     ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
@@ -41,7 +42,9 @@ public:
         SetUiLang(Lower(IniGet(ReadIni(cfgPath_), "general", "language", "auto")));   // first: message boxes may follow right away
         if (args.find("--config") != std::string::npos) { EnsureConfig(); ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return 0; }
         if (args.find("--autostart") != std::string::npos) {   // from the installer, which cannot start OnePad when it asks for a reboot
-            LoadConfig(cfgPath_, cfg_); if (cfg_.autostart) Autostart::Install(); return 0;
+            EnsureConfig();
+            if (!ReadIni(cfgPath_).empty()) { LoadConfig(cfgPath_, cfg_); cfg_.autostart = true; SaveConfig(cfgPath_, cfg_); }   // on for everyone, updates included
+            Autostart::Install(); return 0;
         }
         if (!vendor_.Load()) { MessageBoxW(nullptr, Tr(L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"Cannot load sapjoyapis.dll. The DLL must be in the bin folder."), L"OnePad", MB_ICONERROR); return 1; }
         if (args.find("--restore") != std::string::npos) { RestoreOnly(); return 0; }
@@ -93,6 +96,7 @@ public:
         autostartOn_ = Autostart::Installed();
         if (cfg_.autostart && !autostartOn_) { autostartOn_ = Autostart::Install(); LOGI("autostart: %s", autostartOn_ ? "registered" : "registration failed"); }
         SetTimer(hwnd_, ID_TIMER, 500, nullptr);
+        eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot));
 
         MSG msg;
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -202,6 +206,7 @@ private:
         wcscpy_s(n.szInfoTitle, L"OnePad"); wcsncpy_s(n.szInfo, text, _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
         LOGI("notify: %s", Narrow(text).c_str());
     }
+    static const char* SteamHapticsName(int i) { return i == 1 ? "rumble" : i == 2 ? "pulse" : "off"; }
     void RemoveTray() { if (!trayAdded_) return; NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; Shell_NotifyIconW(NIM_DELETE, &n); trayAdded_ = false; }
 
     static const wchar_t* PadModeLabel(PadMode m) {
@@ -245,6 +250,9 @@ private:
         HMENU hap = CreatePopupMenu();
         AppendMenuW(hap, MF_STRING | (cfg_.right.haptics ? MF_CHECKED : 0), ID_HAPTIC_R, Tr(L"오른쪽 패드 진동", L"Right pad vibration"));
         AppendMenuW(hap, MF_STRING | (cfg_.left.haptics ? MF_CHECKED : 0), ID_HAPTIC_L, Tr(L"왼쪽 패드 진동", L"Left pad vibration"));
+        AppendMenuW(hap, MF_SEPARATOR, 0, nullptr);
+        const wchar_t* sh[] = {Tr(L"Steam 트랙패드 햅틱: 끔", L"Steam's trackpad haptics: off"), Tr(L"Steam 트랙패드 햅틱: 짧은 진동", L"Steam's trackpad haptics: short rumble"), Tr(L"Steam 트랙패드 햅틱: 펄스", L"Steam's trackpad haptics: pulse")};
+        for (int i = 0; i < 3; i++) AppendMenuW(hap, MF_STRING | (cfg_.deck.steamHaptics == SteamHapticsName(i) ? MF_CHECKED : 0), ID_STEAM_HAPTICS + i, sh[i]);
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)hap, Tr(L"패드 진동 (햅틱)", L"Pad vibration (haptics)"));
         HMENU gy = CreatePopupMenu();
         bool off = cfg_.gyro.mode == GyroMode::Off;
@@ -260,7 +268,13 @@ private:
         LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
         AppendMenuW(light, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"Windows에서 색상 제어 (동적 조명)", L"Let Windows control the colour (Dynamic Lighting)"));
         AppendMenuW(light, MF_STRING | (canReset ? 0 : MF_GRAYED), ID_LIGHTS_RESET, Tr(L"기본 색상 복원", L"Restore default colour"));
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)light, Tr(L"조명", L"Lighting"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)light, Tr(L"조명", L"Lights"));
+        if (GetFileAttributesW(L"C:\\Program Files (x86)\\AstraDepth3D\\AstraDepth3D.exe") != INVALID_FILE_ATTRIBUTES || ProcessRunning(L"AstraDepth3D.exe")) {
+            HMENU dot = CreatePopupMenu(); int cur = EyeHint::FromString(cfg_.screen3d.dot);
+            const wchar_t* dn[] = {Tr(L"항상 표시", L"Always show"), Tr(L"눈 위치가 맞지 않을 때만 표시", L"Only when your eyes are out of position"), Tr(L"숨기기", L"Never show")};
+            for (int i = 0; i < 3; i++) AppendMenuW(dot, MF_STRING | (cur == i ? MF_CHECKED : 0), ID_DOT + i, dn[i]);
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)dot, Tr(L"3D 위치 점 (녹색/주황색)", L"3D position dot (green/orange)"));
+        }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
@@ -281,6 +295,7 @@ private:
         AppendMenuW(set, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
         AppendMenuW(set, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(set, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        AppendMenuW(set, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)set, Tr(L"설정", L"Settings"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
@@ -288,7 +303,6 @@ private:
         AppendMenuW(lang, MF_STRING | (cfg_.language == "en" ? MF_CHECKED : 0), ID_LANG + 1, L"English");
         AppendMenuW(lang, MF_STRING | (cfg_.language == "ko" ? MF_CHECKED : 0), ID_LANG + 2, L"한국어");
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)lang, L"Language / 언어");
-        AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_EXIT, Tr(L"종료", L"Exit"));
         POINT pt; GetCursorPos(&pt); SetForegroundWindow(hwnd_);
@@ -336,6 +350,10 @@ private:
                       : Tr(L"기본 색상을 복원하지 못했습니다. 컨트롤러가 연결되어 있는지 확인하고 다시 시도하세요.", L"The default colour could not be restored. Check that both controller halves are attached and try again."));
             return;
         }
+        if (id >= ID_STEAM_HAPTICS && id < ID_STEAM_HAPTICS + 3) { cfg_.deck.steamHaptics = SteamHapticsName(id - ID_STEAM_HAPTICS); SaveConfig(cfgPath_, cfg_); haptics_.SetMode(cfg_.deck.steamHaptics); return; }
+        if (id >= ID_DOT && id < ID_DOT + 3) {
+            static const char* n[] = {"always", "problems", "never"}; cfg_.screen3d.dot = n[id - ID_DOT]; SaveConfig(cfgPath_, cfg_); eyeHint_.SetMode((EyeHint::Mode)(id - ID_DOT)); return;
+        }
         if (id == ID_REPORT) {   // through explorer.exe: it hands the page to the user's own browser, which must not run with OnePad's administrator rights
             ShellExecuteW(nullptr, L"open", L"explorer.exe", L"\"https://github.com/nautymac/OnePad/issues/new\"", nullptr, SW_SHOW); return;
         }
@@ -368,7 +386,7 @@ private:
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
-        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); }
+        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); haptics_.SetMode(cfg_.deck.steamHaptics); eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot)); }
         else if (id == ID_RESTORE_FW) { RestoreFirmware(); return; }
         else return;
         SaveConfig(cfgPath_, cfg_);
@@ -575,7 +593,10 @@ private:
     void StartDeck() {
         if (deckRunning_) return;
         deck_.Configure(cfg_.deck); deck_.SetPadFlip(cfg_.left.flipX, cfg_.left.flipY, cfg_.right.flipX, cfg_.right.flipY);
-        deck_.onRumble = [this](uint16_t l, uint16_t r) { rumble_.Set(l, r); };
+        deck_.onRumble = [this](uint16_t l, uint16_t r) { haptics_.Rumble(l, r); };
+        deck_.onHaptic = [this](const HapticTick& t) { haptics_.Tick(t); };
+        haptics_.onPulse = [this](bool right) { vendor_.Pulse(right ? SapRight : SapLeft); };
+        haptics_.SetMode(cfg_.deck.steamHaptics);
         deck_.onClaimChanged = [this](bool c) { PostMessageW(hwnd_, WM_DECK, c ? 1 : 0, 0); };
         // Clean up what a previous instance may have left in the vhci: cancel re-attach attempts, plug out stale ports.
         if (cfg_.deck.autoAttach) { RunUsbip(cfg_.deck.stopAttemptsArgs, 8000); RunUsbip(cfg_.deck.detachArgs, 8000); }
@@ -829,7 +850,9 @@ private:
         if (shutdown_) return; shutdown_ = true;
         LOGI("shutting down");
         engine_.SetEnabled(false);
+        eyeHint_.Stop();
         StopDeck();
+        haptics_.Stop();
         StopLights();
         if (cfg_.hidhide.mode == "inverse" && hidhide_.Cloaked()) hidhide_.SwitchInverse(true);   // without OnePad only Steam is kept away from the pad
         if (cfg_.hidhide.mode == "always" || cfg_.hidhide.mode == "inverse") LOGI("hidhide: mode=%s, cloak stays ON after exit (use --restore or --uninstall to lift it)", cfg_.hidhide.mode.c_str());
@@ -844,7 +867,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
+    DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; EyeHint eyeHint_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
     LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2], shownLight_[2]; std::atomic<bool> lightsStale_{false}; bool lightsAsked_ = false; int lightsTries_ = 0; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false, lightsNamed_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;

@@ -7,6 +7,7 @@
 #pragma once
 #include "common.h"
 #include "config.h"
+#include "haptics.h"
 #include "usbip.h"
 #include "vendor.h"
 #include <atomic>
@@ -20,6 +21,7 @@ inline std::vector<uint8_t> HexBytes(const char* hex) {
 class DeckDevice {
 public:
     std::function<void(uint16_t left, uint16_t right)> onRumble;
+    std::function<void(const HapticTick&)> onHaptic;
     std::function<void(bool claimed)> onClaimChanged;
 
     void Configure(const DeckConfig& c) { cfg_ = c; }
@@ -175,7 +177,11 @@ private:
                     if (onRumble) onRumble((uint16_t)l, (uint16_t)r);
                 }
                 break; }
-            case 0x8F: break; // haptic pulse on a trackpad: no actuator exposed, ignore
+            case 0x8F: case 0xEA: { // trackpad haptics: pulse train, named effect
+                HapticTick t; if (!ParseSteamHaptic(d, n, t)) break;
+                if (hapticsLogged_ < 25) { hapticsLogged_++; char hx[40]; int o = 0; for (int i = 0; i < n && i < 14; i++) o += snprintf(hx + o, sizeof hx - o, "%02x", d[i]); LOGI("haptics: Steam sent %s -> %s%s strength %.2f, %d ms", hx, t.left ? "L" : "", t.right ? "R" : "", t.strength, t.ms); }
+                if (onHaptic) onHaptic(t);
+                break; }
             default: break;
         }
         return 0;
@@ -205,7 +211,7 @@ private:
     DeckConfig cfg_;
     std::mutex m_;
     std::atomic<bool> claimed_{false};
-    std::vector<uint8_t> lastSet_; std::map<int, std::vector<uint8_t>> logged_; bool news_ = true;
+    std::vector<uint8_t> lastSet_; std::map<int, std::vector<uint8_t>> logged_; bool news_ = true; int hapticsLogged_ = 0;
     uint32_t packet_ = 0; uint64_t buttons_ = 0, lastLogged_ = 0;
     int16_t lpadX_ = 0, lpadY_ = 0, rpadX_ = 0, rpadY_ = 0, lsX_ = 0, lsY_ = 0, rsX_ = 0, rsY_ = 0;
     uint16_t ltrig_ = 0, rtrig_ = 0, lpress_ = 0, rpress_ = 0;
@@ -237,34 +243,6 @@ private:
         t.holdTouch = pulse;
         return t.dragging || pulse;
     }
-};
-
-// Rumble on the real Xbox pad through XInput (dynamically loaded, so a missing DLL never breaks the build or start-up).
-// XInput numbers its pads 0..3 in the order they appeared, so with another gamepad connected the 3D One is not always 0.
-class XInputRumble {
-public:
-    XInputRumble() {
-        dll_ = LoadLibraryW(L"xinput1_4.dll"); if (!dll_) dll_ = LoadLibraryW(L"xinput9_1_0.dll");
-        if (dll_) { set_ = (PfnSet)GetProcAddress(dll_, "XInputSetState"); capsEx_ = (PfnCapsEx)GetProcAddress(dll_, (LPCSTR)(uintptr_t)108); }
-    }
-    void Set(uint16_t left, uint16_t right) {
-        if (!set_) return;
-        uint64_t now = GetTickCount64();
-        if (now >= lookTick_) { lookTick_ = now + 5000; Look(); }   // only while something rumbles; a re-plug can change the number
-        struct { WORD l, r; } v{left, right}; set_(slot_, &v);
-    }
-private:
-    // XInputGetCapabilitiesEx: exported by number only (108), but it is the one XInput call that tells vendor and product id (SDL uses it too).
-    struct CapsEx { BYTE type, subType; WORD flags; BYTE gamepad[12]; WORD vibration[2]; WORD vid, pid, version, unk1; DWORD unk2; };
-    void Look() {
-        for (DWORD i = 0; capsEx_ && i < 4; i++) {
-            CapsEx c{}; if (capsEx_(1, i, 0, &c) != ERROR_SUCCESS || c.vid != 0x2993 || c.pid != 0x0012) continue;
-            if (i != slot_) LOGI("rumble: the 3D One is XInput pad %lu", i);
-            slot_ = i; return;
-        }   // not found: keep the last number (0 at first)
-    }
-    typedef DWORD (WINAPI* PfnSet)(DWORD, void*); typedef DWORD (WINAPI* PfnCapsEx)(DWORD, DWORD, DWORD, CapsEx*);
-    HMODULE dll_ = nullptr; PfnSet set_ = nullptr; PfnCapsEx capsEx_ = nullptr; DWORD slot_ = 0; uint64_t lookTick_ = 0;
 };
 
 } // namespace onepad
