@@ -216,7 +216,7 @@ private:
     void CalibrationDone() {
         if (!calibrationAsked_) return;   // only answer the user, not the automatic calibration on the first start
         calibrationAsked_ = false;
-        Notify(engine_.CalibratedSteady() ? Tr(L"자이로 보정 완료.", L"Gyro calibrated.") : Tr(L"기기가 움직여 자이로 보정이 정확하지 않습니다. 평평한 곳에 내려놓고 다시 보정하세요.", L"The device was moving, so the gyro calibration is not accurate. Put it down on a table and calibrate again."));
+        Notify(engine_.CalibratedSteady() ? Tr(L"자이로 마우스 보정 완료.", L"Gyro mouse calibrated.") : Tr(L"기기가 움직여 자이로 보정이 정확하지 않습니다. 평평한 곳에 내려놓고 다시 보정하세요.", L"The device was moving, so the gyro calibration is not accurate. Put it down on a table and calibrate again."));
     }
     void Notify(const wchar_t* text) {
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_INFO; n.dwInfoFlags = NIIF_INFO;
@@ -277,6 +277,8 @@ private:
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)hap, Tr(L"햅틱", L"Haptics"));
         HMENU gy = CreatePopupMenu();
         bool off = cfg_.gyro.mode == GyroMode::Off;
+        AppendMenuW(gy, MF_STRING | MF_GRAYED, 0, Tr(L"마우스 포인터를 움직이는 기능입니다. Steam 자이로는 별개이며 Steam에서 설정합니다", L"Moves the mouse pointer. This is not Steam's gyro: set that up in Steam"));
+        AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(gy, MF_STRING | (off ? MF_CHECKED : 0), ID_GYRO + 0, Tr(L"끔", L"Off"));
         AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Always ? MF_CHECKED : 0), ID_GYRO + 1, Tr(L"마우스: 항상", L"Mouse: always"));
         AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Grip ? MF_CHECKED : 0), ID_GYRO + 2, Tr(L"마우스: 백버튼(L4/R4, gyro_hold) 누르는 동안", L"Mouse: while a back button is held (L4/R4 set to gyro_hold)"));
@@ -285,8 +287,8 @@ private:
         AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 마우스 보정 중...", L"Calibrating gyro mouse...") : Tr(L"자이로 마우스 보정 (기기를 내려놓고 2초)", L"Calibrate gyro mouse (put the device down for 2 seconds)"));
         double b[2][3]; bool v[2]; engine_.GetBias(b, v); bool stock = true; for (auto& side : b) for (double x : side) if (x != 0) stock = false;
-        AppendMenuW(gy, MF_STRING | (stock && !engine_.Calibrating() ? MF_CHECKED | MF_GRAYED : 0), ID_GYRO_STOCK, Tr(L"자이로 기본 상태로 복원 (보정 없음)", L"Restore gyro to stock (no calibration)"));
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로", L"Gyro"));
+        AppendMenuW(gy, MF_STRING | (stock && !engine_.Calibrating() ? MF_CHECKED | MF_GRAYED : 0), ID_GYRO_STOCK, Tr(L"자이로 마우스 기본 상태로 복원 (보정 없음)", L"Restore gyro mouse to stock (no calibration)"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로 마우스", L"Gyro Mouse"));
         HMENU light = CreatePopupMenu();
         LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
         AppendMenuW(light, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"Windows에서 색상 제어 (동적 조명)", L"Let Windows control the colour (Dynamic Lighting)"));
@@ -427,7 +429,7 @@ private:
         else if (id >= ID_GYRO + 1 && id <= ID_GYRO + 4) { cfg_.gyro.mode = GyroMode::Mouse; cfg_.gyro.activate = id == ID_GYRO + 1 ? GyroActivate::Always : id == ID_GYRO + 2 ? GyroActivate::Grip : id == ID_GYRO + 3 ? GyroActivate::RightTouch : GyroActivate::Toggle; }
         else if (id == ID_GYRO_STOCK) {
             calibrationAsked_ = false; engine_.ClearCalibration();
-            Notify(Tr(L"자이로가 기본 상태입니다. 포인터가 저절로 움직이면 다시 보정하세요.", L"The gyro is back to stock. If the pointer drifts, calibrate it again.")); return;
+            Notify(Tr(L"자이로 마우스가 기본 상태입니다. 포인터가 저절로 움직이면 다시 보정하세요.", L"The gyro mouse is back to stock. If the pointer drifts, calibrate it again.")); return;
         }
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }

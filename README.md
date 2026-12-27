@@ -47,7 +47,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | **Steam 게임·Big Picture 중 자동 전환**: Steam(비Steam 항목 포함)으로 게임을 띄우거나 Big Picture가 앞에 있으면 그 동안만 실제 패드를 모든 앱에서 숨겨 게임이 Steam Input 가상 패드 하나만 보게 함(입력이 두 곳에서 들어가는 문제 방지). 게임이나 Big Picture가 끝나면 몇 초 안에 직접 읽기 상태로 복귀 | ✅ |
 | 숨김 모드 선택(`[hidhide] mode`): `inverse`(기본, 위) / `always`(모든 앱에서 숨김, Steam 게임은 Steam Input 가상 패드만 보임; 예외 앱은 `direct_apps`) / `auto` / `never` | ✅ |
 | 패드별 펌웨어 진동(햅틱) 켜기/끄기, 펌웨어 백버튼 매핑 해제·종료 시 원복 | ✅ |
-| 자이로 → 마우스 (데스크톱, 선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 → 보정 | ✅ |
+| 자이로 마우스: 데스크톱에서 자이로로 포인터 이동 (선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 마우스 → 보정. Steam 자이로와는 별개이며, Steam 자이로는 Steam에서 설정하고 이 설정의 영향을 받지 않음 | ✅ |
 | 왼쪽/오른쪽 컨트롤러의 배터리 잔량을 트레이 메뉴와 툴팁에 표시 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
 | **스틱 조명 색상을 Windows 동적 조명으로 제어** (설정 → 개인 설정 → 동적 조명 → "3D One controllers"). 처음에는 원래 색 그대로이며, 움직이는 효과(숨쉬기, 무지개, 웨이브, 휠)는 컨트롤러에 내장된 비슷한 효과로 표시. 트레이 → 조명 → "기본 색상 복원"으로 원래 색 복원, 같은 메뉴에서 끌 수 있음 | ✅ |
@@ -167,7 +167,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | **Automatic switch while a Steam game runs or Big Picture is in front**: when a game (including a non-Steam shortcut) is launched through Steam, or Big Picture is open in front, the real pad is hidden from every app for the duration so the game sees only Steam Input's virtual pad (no double input); a few seconds after the game or Big Picture is closed the direct-read state returns | ✅ |
 | Hiding mode (`[hidhide] mode`): `inverse` (default, above) / `always` (hidden from every app; Steam games see only Steam Input's virtual pad; exceptions via `direct_apps`) / `auto` / `never` | ✅ |
 | Per-pad firmware haptics on/off; firmware grip mapping unmapped while running and restored on exit | ✅ |
-| Gyro → mouse on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro → Calibrate | ✅ |
+| Gyro mouse: the gyro moves the pointer on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro Mouse → Calibrate. This is not Steam's gyro, which is set up in Steam and not affected by these settings | ✅ |
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
 | **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One controllers"). They keep their own colour until you choose another; breathing, rainbow, wave and wheel are shown with the controller's own version of the effect. Tray → Lights → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
