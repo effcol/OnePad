@@ -127,7 +127,7 @@ struct DeckConfig {
 };
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
-struct Screen3DConfig { std::string dot = "always"; };                   // AstraDepth3D's green/orange dot: always | problems | never
+struct Screen3DConfig { std::string dot = "problems"; };                 // AstraDepth3D's green/orange dot: always | problems | never
 struct ButtonsConfig { bool homeOpensZone = true, setupOpensSidebar = true; };   // what the maker's software does with them (makerbuttons.h)
 struct LightsConfig { bool windows = true; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only

@@ -54,7 +54,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | **Steam 트랙패드 햅틱**(틱, 클릭)을 컨트롤러 진동으로 전달 (트레이 → 햅틱) | ✅ |
 | 마우스 모드의 오른쪽 패드: 길게 누르기 = 오른쪽 클릭 (트레이 → 오른쪽 패드) | ✅ |
 | **시스템 버튼 정리** (트레이 → 시스템 버튼): abxylute 버튼이 3D Zone이나 Xbox Game Bar를 여는 것, 설정 버튼이 사이드바를 여는 것을 각각 끌 수 있음. 제조사 서비스는 OnePad가 실행되는 동안만 멈춤. 사이드바를 끄면 백그라운드에만 있는 제조사 설정 앱도 닫으므로 전원 연결 시 실행 모드 자동 전환도 하지 않음. 성능 오버레이가 화면에 있으면 앱은 그대로 두고 사이드바만 숨김. 같은 메뉴에서 Steam에서의 두 버튼을 서로 바꿀 수 있음(설정 = Steam 버튼, abxylute = ...), Steam Deck과 같은 위치 | ✅ |
-| AstraDepth3D의 녹색/주황색 점을 눈 위치가 맞지 않을 때만 표시하거나 숨김 (트레이 → 3D 표시 점) | ✅ |
+| AstraDepth3D의 녹색/주황색 점을 눈 위치가 맞지 않을 때만 표시(기본값), 항상 표시 또는 숨김 (트레이 → 3D 표시 점) | ✅ |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
 | 같은 문제가 있는 다른 SDL 프로그램용 실행기 `sdl-launch.exe` ([설정](#설정) 참고) | ✅ |
 | 선택: 가상 Steam Deck 컨트롤러를 Steam 실행 중에만 연결 (트레이 → "Steam 실행 중에만 연결", 기본 꺼짐). Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음 | ✅ |
@@ -174,7 +174,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | **Steam's trackpad haptics** (ticks and clicks) passed on to the controller's vibration (tray → Haptics) | ✅ |
 | Right pad in mouse mode: long press = right click (tray → Right pad) | ✅ |
 | **System buttons** (tray → System Buttons): the abxylute button can be kept from opening 3D Zone or the Xbox Game Bar, the settings button from opening the sidebar. The maker's service is paused only while OnePad runs. With the sidebar off, the maker's settings app is also closed when it only sits in the background, so it cannot switch the power mode when you plug in; with its performance overlay on screen it is left running and only the sidebar is hidden. In the same menu the two buttons can swap places in Steam (settings = Steam button, abxylute = ...), as on a Steam Deck | ✅ |
-| AstraDepth3D's green/orange dot only while your eyes are out of position, or never (tray → 3D Indicator Dot) | ✅ |
+| AstraDepth3D's green/orange dot only while your eyes are out of position (default), always, or never (tray → 3D Indicator Dot) | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
 | Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |

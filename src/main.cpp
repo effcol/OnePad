@@ -29,7 +29,7 @@ const UINT ID_WATCH = 2;   // short-lived: what comes up after a system button
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320, ID_ZONE = 330, ID_SIDEBAR = 331, ID_GAMEBAR = 332, ID_SWAP = 333,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_GYRO_STOCK = 421, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -284,6 +284,8 @@ private:
         AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Toggle ? MF_CHECKED : 0), ID_GYRO + 4, Tr(L"마우스: 토글(gyro_toggle 백버튼)", L"Mouse: toggle (back button set to gyro_toggle)"));
         AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 마우스 보정 중...", L"Calibrating gyro mouse...") : Tr(L"자이로 마우스 보정 (기기를 내려놓고 2초)", L"Calibrate gyro mouse (put the device down for 2 seconds)"));
+        double b[2][3]; bool v[2]; engine_.GetBias(b, v); bool stock = true; for (auto& side : b) for (double x : side) if (x != 0) stock = false;
+        AppendMenuW(gy, MF_STRING | (stock && !engine_.Calibrating() ? MF_CHECKED | MF_GRAYED : 0), ID_GYRO_STOCK, Tr(L"자이로 기본 상태로 복원 (보정 없음)", L"Restore gyro to stock (no calibration)"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로", L"Gyro"));
         HMENU light = CreatePopupMenu();
         LightEffect saved; bool canReset = vendor_.Present() && (LoadLightBackup(false, saved) || LoadLightBackup(true, saved));
@@ -423,6 +425,10 @@ private:
         else if (id == ID_HAPTIC_L) cfg_.left.haptics = !cfg_.left.haptics;
         else if (id == ID_GYRO + 0) cfg_.gyro.mode = GyroMode::Off;
         else if (id >= ID_GYRO + 1 && id <= ID_GYRO + 4) { cfg_.gyro.mode = GyroMode::Mouse; cfg_.gyro.activate = id == ID_GYRO + 1 ? GyroActivate::Always : id == ID_GYRO + 2 ? GyroActivate::Grip : id == ID_GYRO + 3 ? GyroActivate::RightTouch : GyroActivate::Toggle; }
+        else if (id == ID_GYRO_STOCK) {
+            calibrationAsked_ = false; engine_.ClearCalibration();
+            Notify(Tr(L"자이로가 기본 상태입니다. 포인터가 저절로 움직이면 다시 보정하세요.", L"The gyro is back to stock. If the pointer drifts, calibrate it again.")); return;
+        }
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }

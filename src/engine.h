@@ -34,6 +34,11 @@ public:
     bool ShiftHeld() { std::lock_guard<std::mutex> g(m_); return shift_; }
     bool GyroToggled() { std::lock_guard<std::mutex> g(m_); return gyroToggle_; }
     void RequestCalibration() { std::lock_guard<std::mutex> g(m_); calibrating_ = true; calTries_ = 0; ClearSamples(); }
+    // Back to what the sensors deliver by themselves, without any offset. Stays like that until the next calibration.
+    void ClearCalibration() {
+        { std::lock_guard<std::mutex> g(m_); calibrating_ = false; ClearSamples(); memset(cfg_.gyro.bias, 0, sizeof cfg_.gyro.bias); cfg_.gyro.biasValid[0] = cfg_.gyro.biasValid[1] = true; }
+        LOGI("gyro bias removed (stock)"); if (onBiasUpdated) onBiasUpdated();
+    }
     bool CalibratedSteady() { std::lock_guard<std::mutex> g(m_); return calSteady_; }   // false: the device was moving, the result is a guess
     bool Calibrating() { std::lock_guard<std::mutex> g(m_); return calibrating_; }
     void GetBias(double out[2][3], bool valid[2]) { std::lock_guard<std::mutex> g(m_); memcpy(out, cfg_.gyro.bias, sizeof cfg_.gyro.bias); valid[0] = cfg_.gyro.biasValid[0]; valid[1] = cfg_.gyro.biasValid[1]; }
