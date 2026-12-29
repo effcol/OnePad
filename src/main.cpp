@@ -9,6 +9,7 @@
 #include "eyehint.h"
 #include "lights.h"
 #include "hidhide.h"
+#include "makerbuttons.h"
 #include "autostart.h"
 #include <shellapi.h>
 #include <commctrl.h>
@@ -21,11 +22,13 @@ const UINT WM_TRAY = WM_APP + 10;
 const UINT WM_APPLY = WM_APP + 11;
 const UINT WM_DEVICE = WM_APP + 12;
 const UINT WM_SAVEBIAS = WM_APP + 13;
+const UINT WM_MAKERBUTTON = WM_APP + 20;
 const UINT WM_DECK = WM_APP + 14;
 const UINT ID_TIMER = 1;
+const UINT ID_WATCH = 2;   // short-lived: what comes up after a system button
 
 enum MenuId {
-    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320,
+    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320, ID_ZONE = 330, ID_SIDEBAR = 331, ID_GAMEBAR = 332, ID_SWAP = 333,
     ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
@@ -100,6 +103,7 @@ public:
         if (cfg_.autostart && !autostartOn_) { autostartOn_ = Autostart::Install(); LOGI("autostart: %s", autostartOn_ ? "registered" : "registration failed"); }
         SetTimer(hwnd_, ID_TIMER, 500, nullptr);
         eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot));
+        makerButtons_.SetOptions(cfg_.buttons.homeOpensZone, cfg_.buttons.setupOpensSidebar);
 
         MSG msg;
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -139,18 +143,28 @@ private:
                 }
                 return 0;
             case WM_SAVEBIAS: { double b[2][3]; bool v[2]; engine_.GetBias(b, v); memcpy(cfg_.gyro.bias, b, sizeof b); cfg_.gyro.biasValid[0] = v[0]; cfg_.gyro.biasValid[1] = v[1]; SaveConfig(cfgPath_, cfg_); CalibrationDone(); return 0; }
+            case WM_MAKERBUTTON:
+                if ((int)w >> 2) frontAtPress_ = GetForegroundWindow();
+                makerButtons_.OnChange((int)w); SetTimer(hwnd_, ID_WATCH, 30, nullptr); return 0;
             case WM_DECK: deckClaimed_ = w != 0; ApplyEnabled(); UpdateTip(); return 0;
             case WM_TIMER:
+                if (w == ID_WATCH) {
+                    int pressed = makerButtons_.Pressed(); if (makerButtons_.Watch()) return 0;
+                    KillTimer(hwnd_, ID_WATCH);
+                    if (makerButtons_.GameBarOff(pressed)) LOGI("abxylute button: %s", makerButtons_.GameBarText().c_str());
+                    if (GetForegroundWindow() != frontAtPress_ && makerButtons_.AnyOff()) LOGI("system button: something else came to the front, %s", FrontText().c_str());
+                    return 0;
+                }
                 if (stopEvent_ && WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) { LOGI("stop event received (restart expected: keeping HidHide cloak so Steam cannot re-adopt the real pad)"); keepCloak_ = true; PostQuitMessage(0); return 0; }
                 if (++cloakTicks_ % 4 == 0) UpdateCloak(false);
                 TrackForeground(); FollowEffect();
                 ApplyEnabled();   // foreground may have changed (game <-> desktop)
-                if (++timerTicks_ % 4 == 0) { FollowSteam(); FollowLights(); UpdateTip(); }
+                if (++timerTicks_ % 4 == 0) { FollowSteam(); FollowLights(); makerButtons_.Tick(); UpdateTip(); }
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
                 if (!vendor_.Present() && deckAttached_ && detachDueTick_ && GetTickCount64() >= detachDueTick_) { detachDueTick_ = 0; LOGI("deck: controller absent for %d s, unplugging virtual controller", cfg_.deck.detachDelaySec); DetachDeck(); }
                 if (deckAttached_ && timerTicks_ % 60 == 0 && !DeckEnumerated()) { LOGW("deck: health check: attached but not enumerated, recovering"); deckAttached_ = false; deck_.ResetClaim(); AttachDeck(); }
                 return 0;
-            case WM_CLOSE: case WM_QUERYENDSESSION: if (m == WM_QUERYENDSESSION) { Shutdown(); return TRUE; } PostQuitMessage(0); return 0;
+            case WM_CLOSE: case WM_QUERYENDSESSION: if (m == WM_QUERYENDSESSION) { sessionEnds_ = true; Shutdown(); return TRUE; } PostQuitMessage(0); return 0;
             case WM_DESTROY: PostQuitMessage(0); return 0;
         }
         if (m == taskbarCreated_) { AddTray((HINSTANCE)GetModuleHandleW(nullptr)); return 0; }
@@ -282,6 +296,15 @@ private:
             for (int i = 0; i < 3; i++) AppendMenuW(dot, MF_STRING | (cur == i ? MF_CHECKED : 0), ID_DOT + i, dn[i]);
             AppendMenuW(menu, MF_POPUP, (UINT_PTR)dot, Tr(L"3D 표시 점", L"3D Indicator Dot"));
         }
+        HMENU btn = CreatePopupMenu();
+        AppendMenuW(btn, MF_STRING | (cfg_.deck.homeIsGuide ? 0 : MF_CHECKED), ID_SWAP, Tr(L"Steam에서 두 버튼 바꾸기 (Steam Deck 위치)", L"Swap the two buttons in Steam (as on a Steam Deck)"));
+        AppendMenuW(btn, MF_SEPARATOR, 0, nullptr);
+        if (MakerButtons::Installed()) {
+            AppendMenuW(btn, MF_STRING | (cfg_.buttons.homeOpensZone ? MF_CHECKED : 0), ID_ZONE, Tr(L"abxylute 버튼: 3D Zone 열기", L"abxylute button opens 3D Zone"));
+            AppendMenuW(btn, MF_STRING | (cfg_.buttons.setupOpensSidebar ? MF_CHECKED : 0), ID_SIDEBAR, Tr(L"설정 버튼: 사이드바 열기", L"Settings button opens the sidebar"));
+        }
+        AppendMenuW(btn, MF_STRING | (MakerButtons::GameBarButton() ? MF_CHECKED : 0), ID_GAMEBAR, Tr(L"abxylute 버튼: Xbox Game Bar 열기", L"abxylute button opens the Xbox Game Bar"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)btn, Tr(L"시스템 버튼", L"System Buttons"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
@@ -358,6 +381,15 @@ private:
             return;
         }
         if (id >= ID_STEAM_HAPTICS && id < ID_STEAM_HAPTICS + 3) { cfg_.deck.steamHaptics = SteamHapticsName(id - ID_STEAM_HAPTICS); SaveConfig(cfgPath_, cfg_); haptics_.SetMode(cfg_.deck.steamHaptics); return; }
+        if (id == ID_ZONE || id == ID_SIDEBAR) {
+            bool& o = id == ID_ZONE ? cfg_.buttons.homeOpensZone : cfg_.buttons.setupOpensSidebar; o = !o; SaveConfig(cfgPath_, cfg_);
+            makerButtons_.SetOptions(cfg_.buttons.homeOpensZone, cfg_.buttons.setupOpensSidebar); return;
+        }
+        if (id == ID_SWAP) {
+            cfg_.deck.homeIsGuide = !cfg_.deck.homeIsGuide; SaveConfig(cfgPath_, cfg_); deck_.SetHomeIsGuide(cfg_.deck.homeIsGuide);
+            LOGI("system buttons in Steam: abxylute = %s, settings = %s", cfg_.deck.homeIsGuide ? "Steam" : "...", cfg_.deck.homeIsGuide ? "..." : "Steam"); return;
+        }
+        if (id == ID_GAMEBAR) { bool on = !MakerButtons::GameBarButton(); LOGI("Game Bar at the guide button: %s%s", on ? "on" : "off", MakerButtons::SetGameBarButton(on) ? "" : " (failed)"); return; }
         if (id >= ID_DOT && id < ID_DOT + 3) {
             static const char* n[] = {"always", "problems", "never"}; cfg_.screen3d.dot = n[id - ID_DOT]; SaveConfig(cfgPath_, cfg_); eyeHint_.SetMode((EyeHint::Mode)(id - ID_DOT)); return;
         }
@@ -394,7 +426,7 @@ private:
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
-        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); haptics_.SetMode(cfg_.deck.steamHaptics); eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot)); }
+        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); haptics_.SetMode(cfg_.deck.steamHaptics); eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot)); makerButtons_.SetOptions(cfg_.buttons.homeOpensZone, cfg_.buttons.setupOpensSidebar); }
         else if (id == ID_RESTORE_FW) { RestoreFirmware(); return; }
         else return;
         SaveConfig(cfgPath_, cfg_);
@@ -575,6 +607,7 @@ private:
     void OnVendorState(const VendorState& s) {
         battery_ = (uint32_t)(s.lBatteryLevel | s.lBatteryStatus << 8 | s.rBatteryLevel << 16 | s.rBatteryStatus << 24);
         engine_.OnState(s);
+        if (int c = makerButtons_.Changes(s.buttons1)) PostMessageW(hwnd_, WM_MAKERBUTTON, c, 0);
         if (deckRunning_) {
             deck_.Update(s, (s.buttons3 & cfg_.gripLeft.bit) != 0, (s.buttons3 & cfg_.gripRight.bit) != 0);
             usbip_.Kick();   // push the new state to Steam immediately instead of at the next pacer tick
@@ -876,6 +909,7 @@ private:
         LOGI("shutting down");
         engine_.SetEnabled(false);
         eyeHint_.Stop();
+        if (!sessionEnds_) makerButtons_.Resume();   // at shutdown there is no need: the service starts with Windows
         StopDeck();
         haptics_.Stop();
         StopLights();
@@ -892,7 +926,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; EyeHint eyeHint_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
+    DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; EyeHint eyeHint_; MakerButtons makerButtons_; HWND frontAtPress_ = nullptr; bool sessionEnds_ = false; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
     LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2], shownLight_[2]; std::mutex lightsMutex_; WindowsLight windowsLight_; uint8_t effect_ = 0; bool windowsColor_ = false; Rgb lightColor_{0, 0, 0}; std::atomic<bool> lightsStale_{false}; bool lightsAsked_ = false; int lightsTries_ = 0; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false, lightsNamed_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;

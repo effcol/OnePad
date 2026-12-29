@@ -57,6 +57,7 @@ public:
     void SetPassPads(bool on) { passPads_ = on; }
     // When false, buttons/sticks/triggers are left idle too (only Steam/QAM pass): used on the desktop so Steam's desktop layout cannot turn the pad into keyboard/mouse input.
     void SetPassButtons(bool on) { passButtons_ = on; }
+    void SetHomeIsGuide(bool on) { std::lock_guard<std::mutex> g(m_); cfg_.homeIsGuide = on; }   // Home = Steam button and Setup = QAM, or the other way round
     void SetPassGrips(bool on) { passGrips_ = on; }     // L4/R4 bits follow the button routing, not the pad routing
     bool PassPads() const { return passPads_; }
 
