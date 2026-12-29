@@ -40,6 +40,14 @@ public:
         LOGI("==== OnePad start (elevated=%d) args='%s'", IsElevated() ? 1 : 0, args.c_str());
         SetUiLang(Lower(IniGet(ReadIni(cfgPath_), "general", "language", "auto")));   // first: message boxes may follow right away
         if (args.find("--config") != std::string::npos) { EnsureConfig(); ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return 0; }
+        if (args.find("--autostart") != std::string::npos) {   // from the installer, which cannot start OnePad when it asks for a reboot
+            EnsureConfig();
+            if (ReadIni(cfgPath_).empty()) { Autostart::Install(); return 0; }   // unreadable: never overwrite it
+            LoadConfig(cfgPath_, cfg_);
+            if (!cfg_.autostartReset) { cfg_.autostart = cfg_.autostartReset = true; SaveConfig(cfgPath_, cfg_); }   // on once for everyone, then the user's choice counts
+            if (cfg_.autostart) Autostart::Install();
+            return 0;
+        }
         if (!vendor_.Load()) { MessageBoxW(nullptr, Tr(L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"Cannot load sapjoyapis.dll. The DLL must be in the bin folder."), L"OnePad", MB_ICONERROR); return 1; }
         if (args.find("--restore") != std::string::npos) { RestoreOnly(); return 0; }
         if (args.find("--uninstall") != std::string::npos) {   // stop a running instance, drop the logon task, restore the controller

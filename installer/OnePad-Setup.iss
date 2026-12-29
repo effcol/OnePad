@@ -154,10 +154,12 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\Register-LogonTask.ps1"" -Name ""3D-One Hotkeys"" -Command ""{code:AhkExe}"" -Arguments ""\""{localappdata}\3D-One-Hotkeys\3D-One-Hotkeys.ahk\"""" -DelaySeconds 5 -Description ""3D-One hotkeys (Ctrl+F4 guard for AstraDepth3D, optional Alt key changes)"""; Components: ahk; Flags: runhidden waituntilterminated
 Filename: "{code:AhkExe}"; Parameters: """{localappdata}\3D-One-Hotkeys\3D-One-Hotkeys.ahk"""; Components: ahk; Flags: nowait
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\tools\Register-LogonTask.ps1"" -Name ""AstraDepth3D Autostart"" -Command ""C:\Program Files (x86)\AstraDepth3D\AstraDepth3D.exe"" -DelaySeconds 10 -Description ""AstraDepth3D autostart"""; Components: astra; Flags: runhidden waituntilterminated
-; --- OnePad: stop an older instance (any path), then start the new one; it registers its own logon task ---
+; --- OnePad: stop an older instance (any path), register the logon task, then start the new one ---
 Filename: "{app}\bin\onepad.exe"; Parameters: "--stop"; Flags: runhidden waituntilterminated; AfterInstall: WaitOldInstance
-; drop any logon task left by a previous install path so the new onepad.exe re-registers itself with {app}
+; drop any logon task left by a previous install path, then register the new one. Not left to the first start: a first installation asks for a
+; reboot (HidHide), and Setup then skips postinstall entries, so OnePad would not start after it
 Filename: "schtasks.exe"; Parameters: "/Delete /TN OnePad /F"; Flags: runhidden waituntilterminated
+Filename: "{app}\bin\onepad.exe"; Parameters: "--autostart"; Flags: runhidden waituntilterminated
 Filename: "{app}\bin\onepad.exe"; WorkingDir: "{app}\bin"; Flags: nowait postinstall; Description: "OnePad 시작 / Start OnePad"
 
 [UninstallRun]

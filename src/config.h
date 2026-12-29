@@ -138,6 +138,7 @@ struct Config {
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
     bool restoreOnExit = true;
     bool autostart = true;                 // register the logon task on first run
+    bool autostartReset = false;           // setup has switched it on once (installers up to 1.1.3 left many without it); from then on the user's choice counts
     PadConfig right, left;
     GripConfig gripLeft, gripRight;
     GyroConfig gyro;
@@ -240,7 +241,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     c.enabled = IniGetB(d, "general", "enabled", c.enabled);
     c.unmapGrips = IniGetB(d, "general", "unmap_grips", c.unmapGrips);
     c.restoreOnExit = IniGetB(d, "general", "restore_on_exit", c.restoreOnExit);
-    c.autostart = IniGetB(d, "general", "autostart", c.autostart);
+    c.autostart = IniGetB(d, "general", "autostart", c.autostart); c.autostartReset = IniGetB(d, "general", "autostart_reset", c.autostartReset);
     c.debug = IniGetB(d, "general", "debug", c.debug);
     LoadPad(d, "pad.right", c.right); LoadPad(d, "pad.left", c.left);
     ParseGrip(IniGet(d, "grip.left", "action", GripString(c.gripLeft)), c.gripLeft);
@@ -366,6 +367,8 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Set("restore_on_exit", c.restoreOnExit);
     w.Note("로그온 시 자동 시작 작업(OnePad)을 첫 실행 때 스스로 등록", "register the logon task (OnePad) by itself on the first run");
     w.Set("autostart", c.autostart);
+    w.Note("1 = 설치 프로그램이 자동 시작을 이미 한 번 켰음 (예전 설치 프로그램의 오류 때문). 이후 업데이트는 위 설정을 그대로 둠", "1 = setup has already switched autostart on once (because of a bug in older installers); later updates leave the setting above alone");
+    w.Set("autostart_reset", c.autostartReset);
     w.Note("1 = 버튼 입력과 Steam의 반복 메시지까지 로그에 기록 (문제 추적용)", "1 = also log button presses and Steam's repeated messages (for tracking down a problem)");
     w.Set("debug", c.debug);
     w.Gap();
