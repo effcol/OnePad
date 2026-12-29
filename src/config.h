@@ -125,6 +125,7 @@ struct DeckConfig {
 };
 
 struct HidHideConfig { std::string mode = "inverse"; std::string cli; int graceSec = 45; std::vector<std::string> directApps; };   // mode: inverse (hidden from Steam only) | always | auto (while steam.exe runs) | never; directApps: exe paths that read the real pad directly
+struct Screen3DConfig { std::string dot = "problems"; };                 // AstraDepth3D's green/orange dot: always | problems | never
 struct LightsConfig { bool windows = true; uint16_t port = 3241; };     // windows: the controller lights as a Windows Dynamic Lighting device
 struct XboxHideConfig { std::string mode = "never"; };                  // XUSB node is CR_NOT_DISABLEABLE on this controller; kept for experiments only
 
@@ -135,6 +136,7 @@ struct Config {
     HidHideConfig hidhide;
     XboxHideConfig xbox;
     LightsConfig lights;
+    Screen3DConfig screen3d;
     bool enabled = true;
     bool unmapGrips = true;                // set firmware M1/M2 mapping to "no function" while running
     bool restoreOnExit = true;
@@ -288,6 +290,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     c.hidhide.graceSec = IniGetI(d, "hidhide", "grace_s", c.hidhide.graceSec);
     c.hidhide.directApps.clear();
     for (auto& a : Split(IniGet(d, "hidhide", "direct_apps", ""), ';')) { std::string t = Trim(a); if (!t.empty()) c.hidhide.directApps.push_back(t); }
+    c.screen3d.dot = Lower(IniGet(d, "screen3d", "dot", c.screen3d.dot));
     c.lights.windows = IniGetB(d, "lights", "windows", c.lights.windows); c.lights.port = (uint16_t)IniGetI(d, "lights", "port", c.lights.port);
     c.xbox.mode = Lower(IniGet(d, "xbox", "hide", c.xbox.mode));
     c.deck.viewByte = IniGetI(d, "deck.buttons", "view_byte", c.deck.viewByte); c.deck.viewMask = (int)strtol(IniGet(d, "deck.buttons", "view_mask", "0x02").c_str(), nullptr, 0);
@@ -497,6 +500,12 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
            "1 = make the stick lights a Windows Dynamic Lighting device (Settings > Personalization > Dynamic Lighting); it starts with the controller's own colour. Animated effects are shown with the controller's own version of them");
     w.Set("windows", c.lights.windows);
     w.Set("port", (int)c.lights.port);
+    w.Gap();
+
+    w.Section("screen3d");
+    w.Note("AstraDepth3D가 3D 모드에서 화면 위쪽에 보이는 녹색/주황색 점: always (항상 표시) | problems (눈 위치가 맞지 않을 때만) | never (숨김)",
+           "the green/orange dot AstraDepth3D shows at the top of the screen in 3D mode: always | problems (only while your eyes are out of position) | never");
+    w.Set("dot", c.screen3d.dot);
     w.Gap();
 
     w.Section("xbox");

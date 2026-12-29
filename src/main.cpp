@@ -6,6 +6,7 @@
 #include "output.h"
 #include "engine.h"
 #include "deck.h"
+#include "eyehint.h"
 #include "lights.h"
 #include "hidhide.h"
 #include "autostart.h"
@@ -24,7 +25,7 @@ const UINT WM_DECK = WM_APP + 14;
 const UINT ID_TIMER = 1;
 
 enum MenuId {
-    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310,
+    ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301, ID_STEAM_HAPTICS = 310, ID_DOT = 320,
     ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_LIGHTS = 730, ID_LIGHTS_RESET = 731, ID_EXIT = 999
 };
 
@@ -98,6 +99,7 @@ public:
         autostartOn_ = Autostart::Installed();
         if (cfg_.autostart && !autostartOn_) { autostartOn_ = Autostart::Install(); LOGI("autostart: %s", autostartOn_ ? "registered" : "registration failed"); }
         SetTimer(hwnd_, ID_TIMER, 500, nullptr);
+        eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot));
 
         MSG msg;
         while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
@@ -270,6 +272,12 @@ private:
         AppendMenuW(light, MF_STRING | (cfg_.lights.windows ? MF_CHECKED : 0), ID_LIGHTS, Tr(L"Windows에서 색상 제어 (동적 조명)", L"Let Windows control the colour (Dynamic Lighting)"));
         AppendMenuW(light, MF_STRING | (canReset ? 0 : MF_GRAYED), ID_LIGHTS_RESET, Tr(L"기본 색상 복원", L"Restore default colour"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)light, Tr(L"조명", L"Lights"));
+        if (GetFileAttributesW(L"C:\\Program Files (x86)\\AstraDepth3D\\AstraDepth3D.exe") != INVALID_FILE_ATTRIBUTES || ProcessRunning(L"AstraDepth3D.exe")) {
+            HMENU dot = CreatePopupMenu(); int cur = EyeHint::FromString(cfg_.screen3d.dot);
+            const wchar_t* dn[] = {Tr(L"항상 표시", L"Always show"), Tr(L"눈 위치가 맞지 않을 때만 표시", L"Only when your eyes are out of position"), Tr(L"숨기기", L"Never show")};
+            for (int i = 0; i < 3; i++) AppendMenuW(dot, MF_STRING | (cur == i ? MF_CHECKED : 0), ID_DOT + i, dn[i]);
+            AppendMenuW(menu, MF_POPUP, (UINT_PTR)dot, Tr(L"3D 표시 점", L"3D Indicator Dot"));
+        }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
@@ -346,6 +354,9 @@ private:
             return;
         }
         if (id >= ID_STEAM_HAPTICS && id < ID_STEAM_HAPTICS + 3) { cfg_.deck.steamHaptics = SteamHapticsName(id - ID_STEAM_HAPTICS); SaveConfig(cfgPath_, cfg_); haptics_.SetMode(cfg_.deck.steamHaptics); return; }
+        if (id >= ID_DOT && id < ID_DOT + 3) {
+            static const char* n[] = {"always", "problems", "never"}; cfg_.screen3d.dot = n[id - ID_DOT]; SaveConfig(cfgPath_, cfg_); eyeHint_.SetMode((EyeHint::Mode)(id - ID_DOT)); return;
+        }
         if (id == ID_REPORT) {   // through explorer.exe: it hands the page to the user's own browser, which must not run with OnePad's administrator rights
             ShellExecuteW(nullptr, L"open", L"explorer.exe", L"\"https://github.com/nautymac/OnePad/issues/new\"", nullptr, SW_SHOW); return;
         }
@@ -378,7 +389,7 @@ private:
         else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
-        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); haptics_.SetMode(cfg_.deck.steamHaptics); }
+        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); Log::I().SetDebug(cfg_.debug); haptics_.SetMode(cfg_.deck.steamHaptics); eyeHint_.SetMode(EyeHint::FromString(cfg_.screen3d.dot)); }
         else if (id == ID_RESTORE_FW) { RestoreFirmware(); return; }
         else return;
         SaveConfig(cfgPath_, cfg_);
@@ -859,6 +870,7 @@ private:
         if (shutdown_) return; shutdown_ = true;
         LOGI("shutting down");
         engine_.SetEnabled(false);
+        eyeHint_.Stop();
         StopDeck();
         haptics_.Stop();
         StopLights();
@@ -875,7 +887,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
+    DeckDevice deck_; UsbipServer usbip_; Haptics haptics_; EyeHint eyeHint_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
     LampArray lamps_; UsbipServer usbipLights_; LightEffect ownLight_[2], shownLight_[2]; std::mutex lightsMutex_; WindowsLight windowsLight_; uint8_t effect_ = 0; bool windowsColor_ = false; Rgb lightColor_{0, 0, 0}; std::atomic<bool> lightsStale_{false}; bool lightsAsked_ = false; int lightsTries_ = 0; bool hasLight_[2] = {false, false}; bool lightsRunning_ = false, lightsNamed_ = false; int lightsPort_ = 0; uint64_t lightsLost_ = 0;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;

@@ -52,6 +52,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
 | **스틱 조명 색상을 Windows 동적 조명으로 제어** (설정 → 개인 설정 → 동적 조명 → "3D One Controllers"). 처음에는 원래 색 그대로이며, 움직이는 효과(숨쉬기, 무지개, 웨이브, 휠)는 컨트롤러에 내장된 비슷한 효과로 표시. 트레이 → 조명 → "기본 색상 복원"으로 원래 색 복원, 같은 메뉴에서 끌 수 있음 | ✅ |
 | **Steam 트랙패드 햅틱**(틱, 클릭)을 컨트롤러 진동으로 전달 (트레이 → 햅틱) | ✅ |
+| AstraDepth3D의 녹색/주황색 점을 눈 위치가 맞지 않을 때만 표시(기본값), 항상 표시 또는 숨김 (트레이 → 3D 표시 점) | ✅ |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
 | 같은 문제가 있는 다른 SDL 프로그램용 실행기 `sdl-launch.exe` ([설정](#설정) 참고) | ✅ |
 | 선택: 가상 Steam Deck 컨트롤러를 Steam 실행 중에만 연결 (트레이 → "Steam 실행 중에만 연결", 기본 꺼짐). Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음 | ✅ |
@@ -169,6 +170,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
 | **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One Controllers"). They keep their own colour until you choose another; breathing, rainbow, wave and wheel are shown with the controller's own version of the effect. Tray → Lights → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
 | **Steam's trackpad haptics** (ticks and clicks) passed on to the controller's vibration (tray → Haptics) | ✅ |
+| AstraDepth3D's green/orange dot only while your eyes are out of position (default), always, or never (tray → 3D Indicator Dot) | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | `sdl-launch.exe`: the same launcher for any other SDL program with that problem (see [Configuration](#configuration)) | ✅ |
 | Optional: virtual Steam Deck controller connected only while Steam runs (tray → "Connect only while Steam is running", off by default), so games outside Steam do not see two controllers | ✅ |
