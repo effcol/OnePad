@@ -43,7 +43,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 데스크톱·비Steam 프로그램: 오른쪽 패드 = 마우스 포인터, 왼쪽 패드 = 스크롤 휠, 탭 = 왼쪽 클릭. 민감도·스크롤 속도·축 반전 설정 | ✅ |
 | 데스크톱: 왼쪽 백버튼 = 왼쪽 클릭, 오른쪽 백버튼 = 오른쪽 클릭 (키 조합, 모드 전환, 자이로 홀드로 바꿀 수 있음) | ✅ |
 | **실제 Xbox 패드를 Steam에서만 숨김**(HidHide 역방향 모드, 기본): Steam은 Steam Deck 컨트롤러 하나만 보고, 그 밖의 모든 게임·에뮬레이터·프로그램은 실제 Xbox 패드를 **직접** 읽음 → 앱별 설정 없이 입력 지연 최소. Steam이 실제 패드를 2P로 잡아 입력이 겹치는 일도 없음 | ✅ |
-| **Steam 게임 실행 중 자동 전환**: Steam(비Steam 항목 포함)으로 게임을 띄우면 그 동안만 실제 패드를 모든 앱에서 숨겨 게임이 Steam Input 가상 패드 하나만 보게 함(입력이 두 곳에서 들어가는 문제 방지). 게임이 끝나면 몇 초 안에 직접 읽기 상태로 복귀 | ✅ |
+| **Steam 게임·Big Picture 중 자동 전환**: Steam(비Steam 항목 포함)으로 게임을 띄우거나 Big Picture가 앞에 있으면 그 동안만 실제 패드를 모든 앱에서 숨겨 게임이 Steam Input 가상 패드 하나만 보게 함(입력이 두 곳에서 들어가는 문제 방지). 게임이나 Big Picture가 끝나면 몇 초 안에 직접 읽기 상태로 복귀 | ✅ |
 | 숨김 모드 선택(`[hidhide] mode`): `inverse`(기본, 위) / `always`(모든 앱에서 숨김, Steam 게임은 Steam Input 가상 패드만 보임; 예외 앱은 `direct_apps`) / `auto` / `never` | ✅ |
 | 패드별 펌웨어 진동(햅틱) 켜기/끄기, 펌웨어 백버튼 매핑 해제·종료 시 원복 | ✅ |
 | 자이로 → 마우스 (데스크톱, 선택) | ✅ |
@@ -77,7 +77,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 
 - `onepad.exe` 안에 USB/IP 장치 서버가 있고, usbip-win2(서명된 드라이버)가 그것을 로컬 USB 장치로 꽂습니다. Steam은 이 장치를 Steam Deck(Neptune)으로 인식해 점유하고 설정을 보냅니다.
 - 라우팅은 앞 창으로 결정합니다. Steam 게임(오버레이가 붙은 프로세스)이나 Steam 클라이언트 창이면 Steam, 아니면 OnePad가 처리합니다.
-- HidHide는 OnePad만 화이트리스트에 넣고 실제 Xbox 패드 노드를 숨깁니다. Steam이 (재)시작하는 순간 이미 숨겨져 있어야 하므로 컨트롤러가 꽂혀 있는 한 항상 숨깁니다.
+- HidHide는 실제 Xbox 패드 노드를 숨깁니다. 평소에는 Steam에서만, Steam 게임이 실행 중이거나 Big Picture가 앞에 있는 동안에는 OnePad를 뺀 모든 앱에서 숨깁니다(끝나고 몇 초 뒤 다른 앱이 다시 패드를 읽을 수 있음). Steam은 실제 패드가 보이면 1초 안에 잡고 놓지 않으므로 Steam에게는 한순간도 보이지 않아야 합니다. Steam에 컨트롤러가 두 개로 보이면 Steam을 한 번 재시작하세요.
 - 펌웨어 제어(터치패드 모드, 햅틱, 백버튼 매핑)는 기기에 들어 있는 벤더 SDK(`sapjoyapis.dll`, Gear 설정 앱의 것)를 그대로 호출합니다.
 
 ### 설정
@@ -152,7 +152,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Desktop / non-Steam apps: right pad = mouse pointer, left pad = scroll wheel, tap = left click; sensitivity, scroll speed and axis flip are configurable | ✅ |
 | Desktop: left grip = left click, right grip = right click (configurable: key combos, mode shift, gyro hold) | ✅ |
 | **Real Xbox pad hidden from Steam only** (HidHide inverse mode, default): Steam sees exactly one Steam Deck controller, while every other game, emulator and program reads the real Xbox pad **directly** → lowest input latency with nothing to configure per app, and Steam can never adopt the real pad as player 2 | ✅ |
-| **Automatic switch while a Steam game runs**: when a game (including a non-Steam shortcut) is launched through Steam, the real pad is hidden from every app for the duration so the game sees only Steam Input's virtual pad (no double input); a few seconds after the game exits the direct-read state returns | ✅ |
+| **Automatic switch while a Steam game runs or Big Picture is in front**: when a game (including a non-Steam shortcut) is launched through Steam, or Big Picture is open in front, the real pad is hidden from every app for the duration so the game sees only Steam Input's virtual pad (no double input); a few seconds after the game or Big Picture is closed the direct-read state returns | ✅ |
 | Hiding mode (`[hidhide] mode`): `inverse` (default, above) / `always` (hidden from every app; Steam games see only Steam Input's virtual pad; exceptions via `direct_apps`) / `auto` / `never` | ✅ |
 | Per-pad firmware haptics on/off; firmware grip mapping unmapped while running and restored on exit | ✅ |
 | Gyro → mouse on the desktop (optional) | ✅ |
@@ -186,7 +186,7 @@ Requirements: Windows 11, abxylute 3D One (controller VID 2993 / PID 0012), Stea
 
 - `onepad.exe` contains a USB/IP device server; usbip-win2 (signed driver) attaches it as a local USB device. Steam recognizes it as a Steam Deck (Neptune), claims it and sends its settings.
 - Routing is decided by the foreground window: a Steam game (a process with the Steam overlay) or the Steam client → Steam; anything else → OnePad.
-- HidHide whitelists only OnePad and hides the real Xbox pad's device nodes. Steam adopts the real pad within a second of starting and never lets go, so the pad stays hidden whenever the controller is connected.
+- HidHide hides the real Xbox pad's device nodes: normally from Steam only, and from every app but OnePad while a Steam game runs or Big Picture is in front (a few seconds after that ends, other apps can read the pad again). Steam adopts the real pad within a second of seeing it and never lets go, so it must stay hidden from Steam at every moment. If Steam ever lists two controllers, restart Steam once.
 - Firmware control (trackpad mode, haptics, grip mapping) goes through the vendor SDK that ships on the device (`sapjoyapis.dll` from the Gear settings app).
 
 ### Configuration
