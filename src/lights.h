@@ -39,7 +39,7 @@ public:
         m.onGetReport = [this](uint8_t, uint8_t type, uint8_t id, std::vector<uint8_t>& out) { return GetReport(type, id, out); };
         return m;
     }
-    static const wchar_t* Name() { return L"3D One controllers"; }
+    static const wchar_t* Name() { return L"3D One Controllers"; }
     // 16C0:27D9 is one of Objective Development's free ids for shared use, for HID devices other than mice, keyboards and joysticks
     // (https://github.com/obdev/v-usb, usbdrv/USB-IDs-for-free.txt). Many different devices have it, so the serial number tells them apart:
     // it has to start with a domain or e-mail address owned by whoever distributes the program, and a colon, and OnePad has to look for that

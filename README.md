@@ -50,7 +50,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 자이로 마우스: 데스크톱에서 자이로로 포인터 이동 (선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 마우스 → 보정. Steam 자이로와는 별개이며, Steam 자이로는 Steam에서 설정하고 이 설정의 영향을 받지 않음 | ✅ |
 | 왼쪽/오른쪽 컨트롤러의 배터리 잔량을 트레이 메뉴와 툴팁에 표시 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
-| **스틱 조명 색상을 Windows 동적 조명으로 제어** (설정 → 개인 설정 → 동적 조명 → "3D One controllers"). 처음에는 원래 색 그대로이며, 움직이는 효과(숨쉬기, 무지개, 웨이브, 휠)는 컨트롤러에 내장된 비슷한 효과로 표시. 트레이 → 조명 → "기본 색상 복원"으로 원래 색 복원, 같은 메뉴에서 끌 수 있음 | ✅ |
+| **스틱 조명 색상을 Windows 동적 조명으로 제어** (설정 → 개인 설정 → 동적 조명 → "3D One Controllers"). 처음에는 원래 색 그대로이며, 움직이는 효과(숨쉬기, 무지개, 웨이브, 휠)는 컨트롤러에 내장된 비슷한 효과로 표시. 트레이 → 조명 → "기본 색상 복원"으로 원래 색 복원, 같은 메뉴에서 끌 수 있음 | ✅ |
 | **Steam 트랙패드 햅틱**(틱, 클릭)을 컨트롤러 진동으로 전달 (트레이 → 햅틱) | ✅ |
 | 마우스 모드의 오른쪽 패드: 길게 누르기 = 오른쪽 클릭 (트레이 → 오른쪽 패드) | ✅ |
 | **시스템 버튼 정리** (트레이 → 시스템 버튼): abxylute 버튼이 3D Zone이나 Xbox Game Bar를 여는 것, 설정 버튼이 사이드바를 여는 것을 각각 끌 수 있음. 제조사 서비스는 OnePad가 실행되는 동안만 멈춤. 사이드바를 끄면 백그라운드에만 있는 제조사 설정 앱도 닫으므로 전원 연결 시 실행 모드 자동 전환도 하지 않음. 성능 오버레이가 화면에 있으면 앱은 그대로 두고 사이드바만 숨김. 같은 메뉴에서 Steam에서의 두 버튼을 서로 바꿀 수 있음(설정 = Steam 버튼, abxylute = ...), Steam Deck과 같은 위치 | ✅ |
@@ -170,7 +170,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Gyro mouse: the gyro moves the pointer on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro Mouse → Calibrate. This is not Steam's gyro, which is set up in Steam and not affected by these settings | ✅ |
 | Battery level of the left and the right controller half in the tray menu and tooltip | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
-| **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One controllers"). They keep their own colour until you choose another; breathing, rainbow, wave and wheel are shown with the controller's own version of the effect. Tray → Lights → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
+| **Colour of the stick lights set by Windows Dynamic Lighting** (Settings → Personalization → Dynamic Lighting → "3D One Controllers"). They keep their own colour until you choose another; breathing, rainbow, wave and wheel are shown with the controller's own version of the effect. Tray → Lights → "Restore default colour" brings the original back; the same menu switches it off | ✅ |
 | **Steam's trackpad haptics** (ticks and clicks) passed on to the controller's vibration (tray → Haptics) | ✅ |
 | Right pad in mouse mode: long press = right click (tray → Right pad) | ✅ |
 | **System buttons** (tray → System Buttons): the abxylute button can be kept from opening 3D Zone or the Xbox Game Bar, the settings button from opening the sidebar. The maker's service is paused only while OnePad runs. With the sidebar off, the maker's settings app is also closed when it only sits in the background, so it cannot switch the power mode when you plug in; with its performance overlay on screen it is left running and only the sidebar is hidden. In the same menu the two buttons can swap places in Steam (settings = Steam button, abxylute = ...), as on a Steam Deck | ✅ |
