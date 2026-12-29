@@ -23,8 +23,7 @@ public:
     UsbDeviceModel Model() {
         next_ = shown_ = last_ = Rgb{0, 0, 0}; own_ = lastOwn_ = true; written_ = false;
         UsbDeviceModel m;
-        // 1209:0001 is the pid.codes id for private testing: a release needs one of its own (free for open source, https://pid.codes)
-        m.deviceDesc = HexBytes("120100020000004009120100000101020301");
+        m.deviceDesc = HexBytes("1201000200000040c016d927000101020301");   // VID 16C0, PID 27D9: see Serial()
         auto rd = HexBytes(
             "05590901a10185010902a1020903150027ffff000095017510b1030904090509060907090827ffffff7f95057520b103c085020920a102092127ffff000095017510b102c085030922a102"
             "0921b1020923092409250927092627ffffff7f95057520b10209280929092a092b092c092d26ff0095067508b102c085040950a102090325089501b10209552501b102092127ffff000095"
@@ -33,7 +32,7 @@ public:
         m.configDesc = HexBytes("0902220001010080320904000001030000000921110100012200000705810308000a");
         m.configDesc[25] = (uint8_t)rd.size(); m.configDesc[26] = (uint8_t)(rd.size() >> 8);
         m.reportDescs = {rd};
-        m.strings = {L"OnePad", Name(), L"3DONE-LIGHTS"};   // with a serial number Windows remembers the chosen colour on whichever hub port it lands
+        m.strings = {L"OnePad", Name(), Serial()};   // with a serial number Windows remembers the chosen colour on whichever hub port it lands
         m.numInterfaces = 1; m.ifaces = {{3, 0, 0}};
         m.interruptInEp = 0; m.frameIntervalMs = 1000;   // it never sends input reports: requests for them just stay pending
         m.onSetReport = [this](uint8_t, uint8_t type, uint8_t id, const uint8_t* d, int n) { return SetReport(type, id, d, n); };
@@ -41,6 +40,13 @@ public:
         return m;
     }
     static const wchar_t* Name() { return L"3D One controllers"; }
+    // 16C0:27D9 is one of Objective Development's free ids for shared use, for HID devices other than mice, keyboards and joysticks
+    // (https://github.com/obdev/v-usb, usbdrv/USB-IDs-for-free.txt). Many different devices have it, so the serial number tells them apart:
+    // it has to start with a domain or e-mail address owned by whoever distributes the program, and a colon, and OnePad has to look for that
+    // whenever it looks for its own device.
+    static const wchar_t* Serial() { return L"stereopticon.org:OnePad-3D-One-lights"; }
+    static std::wstring HidId() { return L"HID\\VID_16C0&PID_27D9"; }                          // Windows' id of the lamp array ...
+    static std::wstring UsbId() { return std::wstring(L"USB\\VID_16C0&PID_27D9\\") + Serial(); }   // ... and of the USB device it belongs to
     void Start() { if (worker_.joinable()) return; stop_ = false; worker_ = std::thread([this] { Worker(); }); }
     void Stop() { { std::lock_guard<std::mutex> g(m_); stop_ = true; } cv_.notify_all(); if (worker_.joinable()) worker_.join(); }
     bool Controlled() { std::lock_guard<std::mutex> g(m_); return !own_; }                         // Windows (or an app) is setting colours

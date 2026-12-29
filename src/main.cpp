@@ -744,7 +744,7 @@ private:
     // Windows has the device: name it, and the first time make the controller's own colour the one Windows starts with (it would take its accent colour).
     // Windows reads its settings when a device arrives, so it is plugged in once more for that.
     void LightsArrived() {
-        std::wstring id = SetFriendlyName(L"HID", L"HID\\VID_1209&PID_0001", LampArray::Name()); if (id.empty()) return;
+        std::wstring id = SetFriendlyName(L"HID", LampArray::HidId(), LampArray::UsbId(), LampArray::Name()); if (id.empty()) return;
         lightsNamed_ = true;
         if (_wcsicmp(LightsKnownToWindows().c_str(), id.c_str()) != 0) {
             Sleep(500);   // let Windows write its own first settings
