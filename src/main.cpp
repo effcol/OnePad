@@ -272,11 +272,14 @@ private:
             AppendMenuW(menu, MF_STRING | (cfg_.deck.steamOnly ? MF_CHECKED : 0), ID_STEAM_ONLY, Tr(L"Steam 실행 중에만 연결", L"Connect only while Steam is running"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
-        AppendMenuW(menu, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
-        AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
-        AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
-        AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        HMENU set = CreatePopupMenu();
+        AppendMenuW(set, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
+        AppendMenuW(set, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
+        AppendMenuW(set, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
+        AppendMenuW(set, MF_SEPARATOR, 0, nullptr);
+        AppendMenuW(set, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        AppendMenuW(set, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)set, Tr(L"설정", L"Settings"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
         AppendMenuW(lang, MF_STRING | (cfg_.language != "en" && cfg_.language != "ko" ? MF_CHECKED : 0), ID_LANG + 0, Tr(L"자동 (Windows 언어)", L"Auto (Windows language)"));
