@@ -125,7 +125,7 @@ private:
                     UpdateCloak(true); UpdateTip();
                 }
                 return 0;
-            case WM_SAVEBIAS: { double b[2][3]; bool v[2]; engine_.GetBias(b, v); memcpy(cfg_.gyro.bias, b, sizeof b); cfg_.gyro.biasValid[0] = v[0]; cfg_.gyro.biasValid[1] = v[1]; SaveConfig(cfgPath_, cfg_); return 0; }
+            case WM_SAVEBIAS: { double b[2][3]; bool v[2]; engine_.GetBias(b, v); memcpy(cfg_.gyro.bias, b, sizeof b); cfg_.gyro.biasValid[0] = v[0]; cfg_.gyro.biasValid[1] = v[1]; SaveConfig(cfgPath_, cfg_); CalibrationDone(); return 0; }
             case WM_DECK: deckClaimed_ = w != 0; ApplyEnabled(); UpdateTip(); return 0;
             case WM_TIMER:
                 if (stopEvent_ && WaitForSingleObject(stopEvent_, 0) == WAIT_OBJECT_0) { LOGI("stop event received (restart expected: keeping HidHide cloak so Steam cannot re-adopt the real pad)"); keepCloak_ = true; PostQuitMessage(0); return 0; }
@@ -169,6 +169,16 @@ private:
         if (cfg_.deck.enabled) tip += usbip_.Attached() ? Tr(L"\nDeck 에뮬: 연결됨", L"\nDeck emulation: connected") : Tr(L"\nDeck 에뮬: 미연결", L"\nDeck emulation: not connected");
         if (cfg_.enabled && engine_.DevicePresent()) { tip += L"\nR: " + Widen(PadModeName(engine_.EffectiveMode(true))) + L"  L: " + Widen(PadModeName(engine_.EffectiveMode(false))); }
         wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
+    }
+    void CalibrationDone() {
+        if (!calibrationAsked_) return;   // only answer the user, not the automatic calibration on the first start
+        calibrationAsked_ = false;
+        Notify(engine_.CalibratedSteady() ? Tr(L"자이로 보정 완료.", L"Gyro calibrated.") : Tr(L"기기가 움직여 자이로 보정이 정확하지 않습니다. 평평한 곳에 내려놓고 다시 보정하세요.", L"The device was moving, so the gyro calibration is not accurate. Put it down on a table and calibrate again."));
+    }
+    void Notify(const wchar_t* text) {
+        NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_INFO; n.dwInfoFlags = NIIF_INFO;
+        wcscpy_s(n.szInfoTitle, L"OnePad"); wcsncpy_s(n.szInfo, text, _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
+        LOGI("notify: %s", Narrow(text).c_str());
     }
     void RemoveTray() { if (!trayAdded_) return; NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; Shell_NotifyIconW(NIM_DELETE, &n); trayAdded_ = false; }
 
@@ -221,7 +231,7 @@ private:
         AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::RightTouch ? MF_CHECKED : 0), ID_GYRO + 3, Tr(L"마우스: 오른쪽 패드 터치 중", L"Mouse: while the right pad is touched"));
         AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Toggle ? MF_CHECKED : 0), ID_GYRO + 4, Tr(L"마우스: 토글(gyro_toggle 백버튼)", L"Mouse: toggle (back button set to gyro_toggle)"));
         AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 보정 중...", L"Calibrating gyro...") : Tr(L"자이로 보정 (기기를 가만히 두고 2초)", L"Calibrate gyro (keep the device still for 2 seconds)"));
+        AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 마우스 보정 중...", L"Calibrating gyro mouse...") : Tr(L"자이로 마우스 보정 (기기를 내려놓고 2초)", L"Calibrate gyro mouse (put the device down for 2 seconds)"));
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로", L"Gyro"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
@@ -283,7 +293,7 @@ private:
         else if (id == ID_HAPTIC_L) cfg_.left.haptics = !cfg_.left.haptics;
         else if (id == ID_GYRO + 0) cfg_.gyro.mode = GyroMode::Off;
         else if (id >= ID_GYRO + 1 && id <= ID_GYRO + 4) { cfg_.gyro.mode = GyroMode::Mouse; cfg_.gyro.activate = id == ID_GYRO + 1 ? GyroActivate::Always : id == ID_GYRO + 2 ? GyroActivate::Grip : id == ID_GYRO + 3 ? GyroActivate::RightTouch : GyroActivate::Toggle; }
-        else if (id == ID_GYRO_CAL) { engine_.RequestCalibration(); return; }
+        else if (id == ID_GYRO_CAL) { calibrationAsked_ = true; engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); }
@@ -657,7 +667,7 @@ private:
     DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
-    bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false;
+    bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false, calibrationAsked_ = false;
     HWND hwnd_ = nullptr; UINT taskbarCreated_ = 0; HANDLE stopEvent_ = nullptr; unsigned timerTicks_ = 0;
 };
 
