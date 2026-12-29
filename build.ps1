@@ -21,5 +21,8 @@ if ($LASTEXITCODE -ne 0) { throw "onepad.exe build failed" }
 if ($LASTEXITCODE -ne 0) { throw "usbip-selftest.exe build failed" }
 & $cxx -std=c++17 -O1 -static -o "$root\bin\probe.exe" "$root\tools\probe.cpp" -lhid -lcfgmgr32 -lsetupapi
 if ($LASTEXITCODE -ne 0) { throw "probe.exe build failed" }
+& $cxx -std=c++17 -O1 -static -mwindows -o "$root\bin\sdl-launch.exe" "$root\tools\sdl-launch.cpp" -lshell32 -luser32
+if ($LASTEXITCODE -ne 0) { throw "sdl-launch.exe build failed" }
+Copy-Item "$root\bin\sdl-launch.exe" "$root\bin\azahar-launch.exe" -Force   # the name decides: <x>-launch.exe starts the <x>.exe next to it
 if (-not (Test-Path "$root\bin\sapjoyapis.dll")) { Copy-Item 'C:\Program Files (x86)\Gear\Settings\sapjoyapis.dll' "$root\bin\sapjoyapis.dll" }
 Write-Host "built: $root\bin\onepad.exe"
