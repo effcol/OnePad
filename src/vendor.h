@@ -56,7 +56,7 @@ public:
         OP_FN(fnGetKeyMap_, "SAPJoyDevice_GetGamepadKeyMappingV1"); OP_FN(fnSetKeyMap_, "SAPJoyDevice_SetGamepadKeyMappingV1");
         OP_FN(fnGetVersion_, "SAPJoyDevice_GetVersion");
 #undef OP_FN
-        fnGetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_GetLightEffectParam"); fnSetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_SetLightEffectParam");   // optional
+        fnGetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_GetLightEffectParam"); fnSetLight_ = (PfnIdPtr)GetProcAddress(dll_, "SAPJoyDevice_SetLightEffectParam"); fnPulse_ = (PfnIdByte)GetProcAddress(dll_, "SAPJoyDevice_VibrateForTest");   // optional
         return true;
     }
     bool Create(StateFn onState, DeviceFn onDevice) {
@@ -94,6 +94,10 @@ public:
         void* d = dev_.load(); if (!d || !fnSetLight_) return -10;
         std::lock_guard<std::mutex> g(io_); int r = fnSetLight_(d, side, &e);
         LOGI("SetLightEffectParam side=%u effect=%u rgb=%02x%02x%02x brightness=%d -> %d", side, e.effect, e.color.r, e.color.g, e.color.b, e.brightness, r); return r;
+    }
+    int Pulse(uint8_t side) {   // a short tick on one side; the value makes no difference that can be felt
+        void* d = dev_.load(); if (!d || !fnPulse_) return -10;
+        std::lock_guard<std::mutex> g(io_); return fnPulse_(d, side, 1);
     }
     std::string Version(uint8_t side) {
         struct V { uint8_t e[3], p[3]; uint32_t fw; uint8_t h[3]; } __attribute__((packed)) v{};
@@ -136,7 +140,7 @@ private:
     PfnIdPtr fnGetTpMode_ = nullptr, fnGetTpStatus_ = nullptr, fnGetVersion_ = nullptr;
     PfnIdByte fnSetTpMode_ = nullptr, fnSetTpStatus_ = nullptr;
     std::mutex io_;   // the lights are written from a thread of their own
-    PfnIdPtr fnGetLight_ = nullptr, fnSetLight_ = nullptr;
+    PfnIdPtr fnGetLight_ = nullptr, fnSetLight_ = nullptr; PfnIdByte fnPulse_ = nullptr;
     PfnIdBytePtr fnGetKeyMap_ = nullptr; PfnIdByteByte fnSetKeyMap_ = nullptr;
 };
 

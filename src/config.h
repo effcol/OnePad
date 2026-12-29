@@ -114,6 +114,7 @@ struct DeckConfig {
     double gyroScale = 1.0;
     bool homeIsGuide = true;
     double rumbleGain = 1.0;
+    std::string steamHaptics = "pulse";     // Steam's trackpad ticks and clicks: off | rumble | pulse (see haptics.h)
     int viewByte = 3, viewMask = 0x02, menuByte = 3, menuMask = 0x01;   // vendor button byte (1-4) and mask for View / Menu
     int padPressure = 0;                   // pressure reported while a pad is touched (0 = touch only, never a click)
     int tapPressure = 32767;               // pressure sent during the tap click pulse (Steam judges trackpad clicks by pressure)
@@ -282,6 +283,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     k.gyroScale = IniGetD(d, "deck", "gyro_scale", k.gyroScale);
     k.homeIsGuide = IniGetB(d, "deck", "home_is_guide", k.homeIsGuide);
     k.rumbleGain = IniGetD(d, "deck", "rumble_gain", k.rumbleGain);
+    k.steamHaptics = Lower(IniGet(d, "deck", "steam_haptics", k.steamHaptics));
     c.hidhide.mode = Lower(IniGet(d, "hidhide", "mode", c.hidhide.mode));
     c.hidhide.graceSec = IniGetI(d, "hidhide", "grace_s", c.hidhide.graceSec);
     c.hidhide.directApps.clear();
@@ -450,6 +452,9 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Note("1 = Home 버튼을 Steam 버튼, Setup 버튼을 QAM(...)으로; 0 = 반대", "1 = Home is the Steam button and Setup is QAM (...); 0 = the other way round");
     w.Set("home_is_guide", k.homeIsGuide);
     w.Set("rumble_gain", k.rumbleGain, 2);
+    w.Note("Steam 트랙패드 햅틱(틱, 클릭): off | rumble (짧은 진동, 세기 조절됨) | pulse (컨트롤러의 짧은 펄스, 세기 고정)",
+           "Steam's trackpad haptics (ticks and clicks): off | rumble (very short rumble, strength varies) | pulse (the controller's own short pulse, one strength)");
+    w.Set("steam_haptics", k.steamHaptics);
     w.Note("패드 터치 중 보고하는 압력 (0 = 터치만, 클릭으로 보지 않음)", "pressure reported while a pad is touched (0 = touch only, never taken for a click)");
     w.Set("pad_pressure", k.padPressure);
     w.Note("탭 클릭 펄스 동안 보내는 압력 (Steam은 트랙패드 클릭을 압력으로 판단)", "pressure sent during the tap click pulse (Steam judges trackpad clicks by pressure)");
