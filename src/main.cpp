@@ -24,7 +24,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_DECK = 700, ID_DECK_STATUS = 701, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -233,6 +233,7 @@ private:
                               : hidhide_.InverseActive() ? Tr(L"   HidHide: 실제 Xbox 패드를 Steam에서만 숨김", L"   HidHide: real Xbox pad hidden from Steam only")
                               : Tr(L"   HidHide: 실제 Xbox 패드를 모든 앱에서 숨김", L"   HidHide: real Xbox pad hidden from every app");
             AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hs);
+            AppendMenuW(menu, MF_STRING | (DesktopToSteam() ? MF_CHECKED : 0), ID_DESKTOP_STEAM, Tr(L"데스크톱에서도 Steam 데스크톱 레이아웃 사용", L"Use Steam's desktop layout on the whole desktop"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
@@ -277,6 +278,7 @@ private:
             if (pc.mode == PadMode::Scroll) pc.scrollStep = steps[i]; else pc.sensitivity = sens[i];
         }
 
+        else if (id == ID_DESKTOP_STEAM) cfg_.deck.padsToSteam = cfg_.deck.buttonsToSteam = DesktopToSteam() ? "games_only" : "always";
         else if (id == ID_HAPTIC_R) cfg_.right.haptics = !cfg_.right.haptics;
         else if (id == ID_HAPTIC_L) cfg_.left.haptics = !cfg_.left.haptics;
         else if (id == ID_GYRO + 0) cfg_.gyro.mode = GyroMode::Off;
@@ -297,6 +299,15 @@ private:
 
     // Routing: while Steam holds the Deck persona, pads/grips/gyro go to Steam only when a Steam game is in the
     // foreground (games_only); on the desktop OnePad's own trackpad engine keeps working (tap, drag, scroll, gyro).
+    // "always" hands the desktop to Steam too: its desktop layout then works everywhere, not just in Steam's own windows.
+    bool DesktopToSteam() const { return cfg_.deck.padsToSteam == "always" || cfg_.deck.buttonsToSteam == "always"; }
+    // ... as long as Steam is there to do it: a Steam that crashed or was killed never releases the controller.
+    bool SteamServesDesktop() {
+        if (!DesktopToSteam() || !deckClaimed_) return false;
+        uint64_t now = GetTickCount64();
+        if (now >= steamCheckTick_) { steamCheckTick_ = now + 2000; steamRunning_ = ProcessRunning(L"steam.exe"); }
+        return steamRunning_;
+    }
     // Steam sets HKCU\Software\Valve\Steam\RunningAppID while a game (including a non-Steam shortcut) is running.
     static bool SteamGameRunning() {
         HKEY k; DWORD v = 0, n = sizeof v, type = 0; bool running = false;
@@ -349,12 +360,12 @@ private:
         if (!GetWindowRect(fg, &r) || !GetMonitorInfoW(MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST), &mi)) return false;
         return r.left <= mi.rcMonitor.left && r.top <= mi.rcMonitor.top && r.right >= mi.rcMonitor.right && r.bottom >= mi.rcMonitor.bottom;
     }
-    // Inverse mode hides the real pad from Steam only. While a Steam game runs or Big Picture is in front nobody else may read it either,
-    // or every press arrives twice: once from Steam and once from the pad. Held for a few seconds so that Big Picture -> game -> Big
-    // Picture is one stretch: each switch re-plugs the pad.
+    // Inverse mode hides the real pad from Steam only. While a Steam game runs, Big Picture is in front or Steam's desktop layout is active
+    // everywhere, nobody else may read it either, or every press arrives twice: once from Steam and once from the pad. Held for a few
+    // seconds so that Big Picture -> game -> Big Picture is one stretch: each switch re-plugs the pad.
     bool SteamOwnsInput() {
         uint64_t now = GetTickCount64();
-        if (SteamGameRunning() || ForegroundIsBigPicture()) steamOwnsUntil_ = now + 5000;
+        if (SteamGameRunning() || ForegroundIsBigPicture() || SteamServesDesktop()) steamOwnsUntil_ = now + 5000;
         return now < steamOwnsUntil_;
     }
     // "Direct" apps ([hidhide] direct_apps): whitelisted in HidHide so they read the real Xbox pad themselves (lowest
@@ -370,6 +381,15 @@ private:
         }
         return false;
     }
+    // Steam runs without administrator rights, so Windows drops the mouse/keyboard input it generates while an elevated window (Task
+    // Manager, an installer, OnePad's own menu) is in front. OnePad is elevated and can still serve those. With UAC off nothing is "Full".
+    static bool ForegroundIsElevated() {
+        HWND fg = GetForegroundWindow(); DWORD pid = 0; if (fg) GetWindowThreadProcessId(fg, &pid); if (!pid) return false;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid), t = nullptr; if (!h) return false;
+        TOKEN_ELEVATION_TYPE type = TokenElevationTypeDefault; DWORD n;
+        if (OpenProcessToken(h, TOKEN_QUERY, &t)) { GetTokenInformation(t, TokenElevationType, &type, sizeof type, &n); CloseHandle(t); }
+        CloseHandle(h); return type == TokenElevationTypeFull;
+    }
     static bool ForegroundIsSteamGame() {
         HWND fg = GetForegroundWindow(); if (!fg) return false;
         DWORD pid = 0; GetWindowThreadProcessId(fg, &pid); if (!pid || pid == GetCurrentProcessId()) return false;
@@ -383,11 +403,13 @@ private:
     void ApplyEnabled() {
         bool direct = ForegroundIsDirectApp();
         if (direct != directApp_) { directApp_ = direct; LOGI("routing: direct app %s (real pad read by the app itself, nothing to Steam)", direct ? "in front" : "left"); }
-        bool toSteam = !direct && deckClaimed_ && cfg_.deck.padsToSteam != "never" && (cfg_.deck.padsToSteam != "games_only" || ForegroundIsSteamGame() || ForegroundIsSteamClient());
-        if (toSteam != padsToSteam_) { padsToSteam_ = toSteam; LOGI("routing: pads/grips/gyro -> %s", toSteam ? "Steam (game in front)" : "OnePad engine"); }
+        bool steamFront = !direct && deckClaimed_ && (ForegroundIsSteamGame() || ForegroundIsSteamClient());
+        bool everywhere = !direct && !steamFront && SteamServesDesktop() && !ForegroundIsElevated();
+        bool toSteam = cfg_.deck.padsToSteam != "never" && (steamFront || (everywhere && cfg_.deck.padsToSteam == "always"));
+        if (toSteam != padsToSteam_) { padsToSteam_ = toSteam; LOGI("routing: pads/grips/gyro -> %s", toSteam ? "Steam" : "OnePad engine"); }
         deck_.SetPassPads(toSteam);
         engine_.SetEnabled(cfg_.enabled && !toSteam);
-        bool btn = !direct && deckClaimed_ && (cfg_.deck.buttonsToSteam == "always" || toSteam || ForegroundIsSteamGame() || ForegroundIsSteamClient());
+        bool btn = steamFront || everywhere;
         if (btn != buttonsToSteam_) { buttonsToSteam_ = btn; LOGI("routing: buttons/sticks/triggers -> %s", btn ? "Steam" : "idle (desktop: real XInput pad serves apps)"); }
         deck_.SetPassButtons(btn);
         deck_.SetPassGrips(btn);                       // L4/R4 to Steam in games (Steam config decides), OnePad mouse clicks elsewhere
@@ -632,7 +654,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false; uint64_t steamOwnsUntil_ = 0;
+    DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
     bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false;

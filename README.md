@@ -42,6 +42,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | 트랙패드 **탭 = 트랙패드 클릭**, 두 번 탭 = 더블클릭 (Steam 안팎 모두) | ✅ |
 | 데스크톱·비Steam 프로그램: 오른쪽 패드 = 마우스 포인터, 왼쪽 패드 = 스크롤 휠, 탭 = 왼쪽 클릭. 민감도·스크롤 속도·축 반전 설정 | ✅ |
 | 데스크톱: 왼쪽 백버튼 = 왼쪽 클릭, 오른쪽 백버튼 = 오른쪽 클릭 (키 조합, 모드 전환, 자이로 홀드로 바꿀 수 있음) | ✅ |
+| 선택: OnePad의 마우스/스크롤 대신 **Steam 데스크톱 레이아웃을 데스크톱 전체에서 사용** (트레이 → "데스크톱에서도 Steam 데스크톱 레이아웃 사용", 기본 꺼짐, [설정](#설정) 참고) | ✅ |
 | **실제 Xbox 패드를 Steam에서만 숨김**(HidHide 역방향 모드, 기본): Steam은 Steam Deck 컨트롤러 하나만 보고, 그 밖의 모든 게임·에뮬레이터·프로그램은 실제 Xbox 패드를 **직접** 읽음 → 앱별 설정 없이 입력 지연 최소. Steam이 실제 패드를 2P로 잡아 입력이 겹치는 일도 없음 | ✅ |
 | **Steam 게임·Big Picture 중 자동 전환**: Steam(비Steam 항목 포함)으로 게임을 띄우거나 Big Picture가 앞에 있으면 그 동안만 실제 패드를 모든 앱에서 숨겨 게임이 Steam Input 가상 패드 하나만 보게 함(입력이 두 곳에서 들어가는 문제 방지). 게임이나 Big Picture가 끝나면 몇 초 안에 직접 읽기 상태로 복귀 | ✅ |
 | 숨김 모드 선택(`[hidhide] mode`): `inverse`(기본, 위) / `always`(모든 앱에서 숨김, Steam 게임은 Steam Input 가상 패드만 보임; 예외 앱은 `direct_apps`) / `auto` / `never` | ✅ |
@@ -85,7 +86,8 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 `%LOCALAPPDATA%\OnePad\onepad.ini`. 자주 쓰는 항목(패드 모드, 민감도, 스크롤 속도, 햅틱, 자이로, Deck 에뮬 켜기/끄기)은 트레이 메뉴에서 바꿀 수 있습니다.
 - 언어: 트레이 → **Language / 언어**(자동 / English / 한국어). ini에서는 `[general] language=auto | en | ko`. `auto`는 Windows 표시 언어를 따르며(한국어면 한국어, 그 밖은 영어), `onepad.ini`의 주석도 같은 언어로 바뀝니다.
 - 기본 `[hidhide] mode=inverse`에서는 Steam을 거치지 않는 모든 프로그램이 실제 패드를 직접 읽으므로 따로 등록할 것이 없습니다. 지연이 중요한 에뮬레이터(Ryujinx 등)는 **Steam 밖에서 바로가기로 실행**하면 가장 빠릅니다. Steam에서 띄우면 Steam Input의 가상 패드를 거치므로 지연이 조금 늘고, 그래도 Steam에서 띄우고 싶다면 그 게임의 Steam 입력을 끄세요(라이브러리 → 게임 → 관리 → 컨트롤러 설정).
-- `mode=always`(모든 앱에서 숨김)를 쓸 때만 `direct_apps=D:\Ryujinx\Ryujinx.exe`처럼 예외 앱을 적습니다(여러 개는 `;`, OnePad 재시작 필요).
+- **Steam 데스크톱 레이아웃**: 기본적으로 데스크톱은 OnePad가 처리하고 Steam은 Steam 창과 게임에서만 컨트롤러를 받으므로, Steam → 설정 → 컨트롤러 → 데스크톱 레이아웃은 다른 곳에서 동작하지 않습니다. 트레이 → "데스크톱에서도 Steam 데스크톱 레이아웃 사용"(`[deck] pads_to_steam=always`, `buttons_to_steam=always`)을 켜면 Steam이 실행 중인 동안 어디서나 그 레이아웃을 씁니다. 이때 입력이 두 번 들어가지 않도록 실제 패드를 모든 앱에서 숨기므로, Steam 밖에서 띄운 게임은 게임패드 대신 데스크톱 레이아웃을 받습니다. 그런 게임은 Steam에 추가하거나 `direct_apps`에 적으세요. Steam이 조작할 수 없는 관리자 권한 창 앞에서는 OnePad의 마우스가 대신 동작합니다.
+- `mode=always`(모든 앱에서 숨김)나 Steam 데스크톱 레이아웃을 쓸 때만 `direct_apps=D:\Ryujinx\Ryujinx.exe`처럼 예외 앱을 적습니다(여러 개는 `;`, OnePad 재시작 필요).
 전체 키 설명은 [docs/설계-설정.md](docs/설계-설정.md), 재설치 절차와 함정 모음은 [docs/재설치-가이드.md](docs/재설치-가이드.md)에 있습니다.
 
 ### 변경 내역
@@ -151,6 +153,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | Trackpad **tap = trackpad click**, double tap = double click (inside and outside Steam) | ✅ |
 | Desktop / non-Steam apps: right pad = mouse pointer, left pad = scroll wheel, tap = left click; sensitivity, scroll speed and axis flip are configurable | ✅ |
 | Desktop: left grip = left click, right grip = right click (configurable: key combos, mode shift, gyro hold) | ✅ |
+| Optional: **Steam's own desktop layout on the whole desktop** instead of OnePad's mouse/scroll (tray → "Use Steam's desktop layout on the whole desktop", off by default, see [Configuration](#configuration)) | ✅ |
 | **Real Xbox pad hidden from Steam only** (HidHide inverse mode, default): Steam sees exactly one Steam Deck controller, while every other game, emulator and program reads the real Xbox pad **directly** → lowest input latency with nothing to configure per app, and Steam can never adopt the real pad as player 2 | ✅ |
 | **Automatic switch while a Steam game runs or Big Picture is in front**: when a game (including a non-Steam shortcut) is launched through Steam, or Big Picture is open in front, the real pad is hidden from every app for the duration so the game sees only Steam Input's virtual pad (no double input); a few seconds after the game or Big Picture is closed the direct-read state returns | ✅ |
 | Hiding mode (`[hidhide] mode`): `inverse` (default, above) / `always` (hidden from every app; Steam games see only Steam Input's virtual pad; exceptions via `direct_apps`) / `auto` / `never` | ✅ |
@@ -194,7 +197,8 @@ Requirements: Windows 11, abxylute 3D One (controller VID 2993 / PID 0012), Stea
 `%LOCALAPPDATA%\OnePad\onepad.ini`. The tray menu covers the common options (pad modes, sensitivity, scroll speed, haptics, gyro, Deck emulation on/off).
 - Language: tray → **Language / 언어** (auto / English / 한국어), or `[general] language=auto | en | ko` in the ini. `auto` follows the Windows display language (Korean → Korean, anything else → English). The comments in `onepad.ini` switch with it, so the file documents every key in your language.
 - With the default `[hidhide] mode=inverse` every program outside Steam reads the real pad directly, so nothing needs registering. Latency-sensitive emulators (Ryujinx etc.) are fastest when **launched outside Steam** from their own shortcut. Launching them from Steam routes input through Steam Input's virtual pad (a little slower); if you still want that, disable Steam Input for that game (library → game → Manage → Controller settings).
-- Only with `mode=always` (hidden from every app) do you list exceptions as `direct_apps=D:\Ryujinx\Ryujinx.exe` (separate several with `;`, restart OnePad).
+- **Steam's desktop layout**: by default OnePad drives the desktop and Steam gets the controller only in Steam's own windows and games, so the layout from Steam → Settings → Controller → Desktop Layout does nothing elsewhere. Tick tray → "Use Steam's desktop layout on the whole desktop" (`[deck] pads_to_steam=always`, `buttons_to_steam=always`) to use it everywhere while Steam runs. Then the real pad is hidden from every app so nothing reacts twice, which means a game started outside Steam gets the desktop layout instead of a gamepad: add it to Steam, or list it in `direct_apps`. In front of windows running as administrator, which Steam cannot control, OnePad's mouse takes over.
+- Only with `mode=always` (hidden from every app) or Steam's desktop layout do you list exceptions as `direct_apps=D:\Ryujinx\Ryujinx.exe` (separate several with `;`, restart OnePad).
 Full key reference (Korean): [docs/설계-설정.md](docs/설계-설정.md). Reinstall guide and pitfalls (Korean): [docs/재설치-가이드.md](docs/재설치-가이드.md).
 
 ### Changelog

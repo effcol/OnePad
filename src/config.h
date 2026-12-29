@@ -444,6 +444,8 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Set("pads_to_steam", k.padsToSteam);
     w.Note("버튼·스틱·트리거 라우팅: games_only = Steam 게임 또는 Steam 창이 앞에 있을 때만 (데스크톱에서 Steam 데스크톱 레이아웃이 B=Space, X=PageUp 같은 키 입력을 만드는 것을 막음), always = 점유 중 항상. Steam/QAM 버튼은 항상 전달",
            "button/stick/trigger routing: games_only = only while a Steam game or Steam window is in front (keeps Steam's desktop layout from typing B=Space, X=PageUp on the desktop), always = whenever Steam uses the controller. The Steam/QAM buttons always pass");
+    w.Note("둘 다 always = Steam 데스크톱 레이아웃이 데스크톱 전체에서 동작 (트레이 메뉴 '데스크톱에서도 Steam 데스크톱 레이아웃 사용'). 그동안 실제 패드는 direct_apps를 뺀 모든 앱에서 숨김(inverse 모드)",
+           "both always = Steam's desktop layout works on the whole desktop (tray: 'Use Steam's desktop layout on the whole desktop'). Meanwhile the real pad is hidden from every app except direct_apps (inverse mode)");
     w.Set("buttons_to_steam", k.buttonsToSteam);
     w.Note("게임에서 탭 = Deck 트랙패드 클릭, 탭 후 다시 대고 끌기 = 클릭 유지", "in games: tap = Deck trackpad click, tap then touch again and move = click held");
     w.Set("tap_click", k.tapClick);
