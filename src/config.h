@@ -106,7 +106,8 @@ struct DeckConfig {
     std::string attachArgs = "attach -r 127.0.0.1 -b 1-1 --receive-mode low-latency";
     std::string detachArgs = "detach --all";
     std::string stopAttemptsArgs = "attach -r 127.0.0.1 -b 1-1 --stop";   // cancel the vhci's automatic re-attach attempts
-    int detachDelaySec = 90;               // keep the virtual Deck plugged in this long after the 3D One disappears
+    int detachDelaySec = 90;               // keep the virtual Deck plugged in this long after the 3D One disappears (or Steam closes, with steamOnly)
+    bool steamOnly = false;                // plug the virtual Deck in only while Steam runs
     std::string serial = "FX1A00000001";
     std::string axisX = "-y", axisY = "-x", axisZ = "-z";   // Deck IMU axis <- 3D One axis
     double accelScale = 4.0;
@@ -271,6 +272,7 @@ inline void LoadConfig(const std::wstring& path, Config& c) {
     k.detachArgs = IniGet(d, "deck", "detach_args", k.detachArgs);
     k.stopAttemptsArgs = IniGet(d, "deck", "stop_attempts_args", k.stopAttemptsArgs);
     k.detachDelaySec = IniGetI(d, "deck", "detach_delay_s", k.detachDelaySec);
+    k.steamOnly = IniGetB(d, "deck", "steam_only", k.steamOnly);
     k.serial = IniGet(d, "deck", "serial", k.serial);
     k.axisX = IniGet(d, "deck", "axis_x", k.axisX); k.axisY = IniGet(d, "deck", "axis_y", k.axisY); k.axisZ = IniGet(d, "deck", "axis_z", k.axisZ);
     k.accelScale = IniGetD(d, "deck", "accel_scale", k.accelScale);
@@ -429,6 +431,9 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
     w.Set("stop_attempts_args", k.stopAttemptsArgs);
     w.Note("3D One이 사라진 뒤 가상 장치를 뽑기까지 기다리는 초 (절전/재접속 때 뽑았다 꽂지 않도록)", "seconds to wait before unplugging the virtual controller after the 3D One disappears (so sleep/reconnect does not cycle it)");
     w.Set("detach_delay_s", k.detachDelaySec);
+    w.Note("1 = Steam이 실행 중일 때만 가상 Steam Deck 컨트롤러를 연결 (Steam 밖의 게임이 컨트롤러를 두 개로 보지 않음). Steam이 닫히면 detach_delay_s 뒤에 분리",
+           "1 = connect the virtual Steam Deck controller only while Steam runs (games outside Steam then see one controller, not two). Unplugged detach_delay_s after Steam closes");
+    w.Set("steam_only", k.steamOnly);
     w.Set("serial", k.serial);
     w.Note("Deck IMU 축 <- 3D One 축 (+x/-x/+y/-y/+z/-z)", "Deck IMU axis <- 3D One axis (+x/-x/+y/-y/+z/-z)");
     w.Set("axis_x", k.axisX);

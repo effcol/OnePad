@@ -24,7 +24,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_REPORT = 504, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_STEAM_ONLY = 706, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -133,7 +133,7 @@ private:
                 if (++cloakTicks_ % 4 == 0) UpdateCloak(false);
                 TrackForeground();
                 ApplyEnabled();   // foreground may have changed (game <-> desktop)
-                if (++timerTicks_ % 4 == 0) UpdateTip();
+                if (++timerTicks_ % 4 == 0) { FollowSteam(); UpdateTip(); }
                 if (applyRetry_ && timerTicks_ % 4 == 0 && cfg_.enabled && vendor_.Present()) { applyRetry_ = false; Apply(); }
                 if (!vendor_.Present() && deckAttached_ && detachDueTick_ && GetTickCount64() >= detachDueTick_) { detachDueTick_ = 0; LOGI("deck: controller absent for %d s, unplugging virtual controller", cfg_.deck.detachDelaySec); DetachDeck(); }
                 if (deckAttached_ && timerTicks_ % 60 == 0 && !DeckEnumerated()) { LOGW("deck: health check: attached but not enumerated, recovering"); deckAttached_ = false; deck_.ResetClaim(); AttachDeck(); }
@@ -182,7 +182,7 @@ private:
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_TIP;
         std::wstring tip = L"OnePad - ";
         tip += !cfg_.enabled ? Tr(L"비활성", L"disabled") : !engine_.DevicePresent() ? Tr(L"컨트롤러 없음", L"no controller") : deckClaimed_ ? Tr(L"Steam이 Deck 컨트롤러 점유 중", L"Steam is using the Deck controller") : Tr(L"동작 중", L"running");
-        if (cfg_.deck.enabled) tip += usbip_.Attached() ? Tr(L"\nDeck 에뮬: 연결됨", L"\nDeck emulation: connected") : Tr(L"\nDeck 에뮬: 미연결", L"\nDeck emulation: not connected");
+        if (cfg_.deck.enabled) tip += usbip_.Attached() ? Tr(L"\nDeck 에뮬: 연결됨", L"\nDeck emulation: connected") : deckWaits_ ? Tr(L"\nDeck 에뮬: Steam 대기 중", L"\nDeck emulation: waiting for Steam") : Tr(L"\nDeck 에뮬: 미연결", L"\nDeck emulation: not connected");
         std::wstring bat = BatteryText(); if (!bat.empty()) tip += L"\n" + bat;
         if (cfg_.enabled && engine_.DevicePresent()) { tip += L"\nR: " + Widen(PadModeName(engine_.EffectiveMode(true))) + L"  L: " + Widen(PadModeName(engine_.EffectiveMode(false))); }
         wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
@@ -254,7 +254,7 @@ private:
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
-            std::wstring ds = usbip_.Attached() ? (deckClaimed_ ? Tr(L"   상태: Steam 점유 중 (변환 정지)", L"   Status: in use by Steam (translation paused)") : Tr(L"   상태: 연결됨, 변환 동작 중", L"   Status: connected, translation active")) : Tr(L"   상태: 가상 장치 미연결 (usbip-win2 설치/attach 필요)", L"   Status: virtual controller not connected (usbip-win2 installed / attached?)");
+            std::wstring ds = usbip_.Attached() ? (deckClaimed_ ? Tr(L"   상태: Steam 점유 중 (변환 정지)", L"   Status: in use by Steam (translation paused)") : Tr(L"   상태: 연결됨, 변환 동작 중", L"   Status: connected, translation active")) : deckWaits_ ? Tr(L"   상태: Steam 실행을 기다리는 중", L"   Status: waiting for Steam to start") : Tr(L"   상태: 가상 장치 미연결 (usbip-win2 설치/attach 필요)", L"   Status: virtual controller not connected (usbip-win2 installed / attached?)");
             AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS, ds.c_str());
             const wchar_t* hs = !hidhide_.Available() ? Tr(L"   HidHide 미설치 (Steam에서 패드 중복)", L"   HidHide not installed (Steam will see the pad twice)")
                               : !hidhide_.Cloaked() ? Tr(L"   HidHide: 실제 Xbox 패드 보임", L"   HidHide: real Xbox pad visible")
@@ -262,11 +262,13 @@ private:
                               : Tr(L"   HidHide: 실제 Xbox 패드를 모든 앱에서 숨김", L"   HidHide: real Xbox pad hidden from every app");
             AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hs);
             AppendMenuW(menu, MF_STRING | (DesktopToSteam() ? MF_CHECKED : 0), ID_DESKTOP_STEAM, Tr(L"데스크톱에서도 Steam 데스크톱 레이아웃 사용", L"Use Steam's desktop layout on the whole desktop"));
+            AppendMenuW(menu, MF_STRING | (cfg_.deck.steamOnly ? MF_CHECKED : 0), ID_STEAM_ONLY, Tr(L"Steam 실행 중에만 연결", L"Connect only while Steam is running"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
         AppendMenuW(menu, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
         AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
+        AppendMenuW(menu, MF_STRING, ID_REPORT, Tr(L"문제 신고 (GitHub)", L"Report a problem (GitHub)"));
         AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
         AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
         HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
@@ -282,7 +284,7 @@ private:
         menuOpen_ = false;
         PostMessageW(hwnd_, WM_NULL, 0, 0);
         DestroyMenu(menu);
-        if (id != ID_OPEN_CFG && id != ID_OPEN_LOG) ReturnForeground();   // those two open a window of their own
+        if (id != ID_OPEN_CFG && id != ID_OPEN_LOG && id != ID_REPORT) ReturnForeground();   // those open a window of their own
         if (id) OnCommand(id);
     }
     // The menu needs OnePad's (invisible, elevated) window in front. Give the foreground back afterwards, or it stays there until the user
@@ -302,6 +304,14 @@ private:
         if (id == ID_EXIT) { PostQuitMessage(0); return; }
         if (id == ID_ENABLED) { cfg_.enabled = !cfg_.enabled; ApplyEnabled(); SaveConfig(cfgPath_, cfg_); if (cfg_.enabled) Apply(); else RestoreFirmware(); UpdateTip(); return; }
         if (id == ID_DECK) { cfg_.deck.enabled = !cfg_.deck.enabled; SaveConfig(cfgPath_, cfg_); if (cfg_.deck.enabled) StartDeck(); else StopDeck(); UpdateTip(); return; }
+        if (id == ID_STEAM_ONLY) {
+            cfg_.deck.steamOnly = !cfg_.deck.steamOnly; SaveConfig(cfgPath_, cfg_); LOGI("deck: connect only while Steam runs = %d", cfg_.deck.steamOnly ? 1 : 0);
+            if (cfg_.deck.steamOnly && !ProcessRunning(L"steam.exe")) WaitForSteam(); else AttachDeck();
+            UpdateTip(); return;
+        }
+        if (id == ID_REPORT) {   // through explorer.exe: it hands the page to the user's own browser, which must not run with OnePad's administrator rights
+            ShellExecuteW(nullptr, L"open", L"explorer.exe", L"\"https://github.com/nautymac/OnePad/issues/new\"", nullptr, SW_SHOW); return;
+        }
         if (id == ID_AUTOSTART) {
             cfg_.autostart = !autostartOn_; SaveConfig(cfgPath_, cfg_);
             autostartOn_ = cfg_.autostart ? Autostart::Install() : (Autostart::Uninstall(), false);
@@ -548,6 +558,8 @@ private:
     void AttachDeck() {
         if (!deckRunning_ || !cfg_.deck.autoAttach || !vendor_.Present()) return;
         detachDueTick_ = 0;                     // the controller is back: cancel a pending unplug
+        if (!deckAttached_ && cfg_.deck.steamOnly && !ProcessRunning(L"steam.exe")) { deckWaits_ = true; return; }   // FollowSteam() plugs it in later
+        deckWaits_ = false;
         if (deckAttached_) return;
         Sleep(200);
         deckAttached_ = RunUsbip(cfg_.deck.attachArgs);
@@ -562,6 +574,14 @@ private:
         if (deckAttached_ && WaitDeckEnumerated(8000)) LOGI("deck: virtual controller enumerated after host controller restart");
         else LOGE("deck: virtual controller still not enumerated (usbip-win2 problem?)");
     }
+    // [deck] steam_only: the virtual Deck comes when Steam starts and goes detach_delay_s after it closed (a Steam restart does not unplug it).
+    void FollowSteam() {
+        if (!cfg_.deck.steamOnly && !deckWaits_) return;
+        bool steam = ProcessRunning(L"steam.exe"); uint64_t now = GetTickCount64(); if (steam) steamUpTick_ = now;
+        if (deckWaits_) { if (steam || !cfg_.deck.steamOnly) AttachDeck(); }
+        else if (!steam && deckAttached_ && now - steamUpTick_ >= (uint64_t)std::max(0, cfg_.deck.detachDelaySec) * 1000) { LOGI("deck: Steam closed, unplugging the virtual controller"); WaitForSteam(); }
+    }
+    void WaitForSteam() { DetachDeck(); deckWaits_ = true; }
     void DetachDeck() {
         detachDueTick_ = 0;
         if (!deckRunning_ || !cfg_.deck.autoAttach || !deckAttached_) return;
@@ -573,7 +593,7 @@ private:
         if (!deckRunning_) return;
         DetachDeck();          // plug out while the server is still answering, never the other way round
         usbip_.Stop();
-        deckRunning_ = false; deckClaimed_ = false; deck_.ResetClaim(); ApplyEnabled();
+        deckRunning_ = false; deckClaimed_ = false; deckWaits_ = false; deck_.ResetClaim(); ApplyEnabled();
     }
 
     // ---- firmware / device node management (main thread) ----
@@ -705,7 +725,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
+    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false, menuOpen_ = false; HWND lastFront_ = nullptr; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0, steamUpTick_ = 0; bool deckWaits_ = false;
     std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
