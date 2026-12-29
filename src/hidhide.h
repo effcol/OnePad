@@ -5,6 +5,7 @@
 #include <setupapi.h>
 #include <cfgmgr32.h>
 #include <tlhelp32.h>
+#include <thread>
 
 namespace onepad {
 
@@ -42,7 +43,7 @@ inline bool RestartDevNode(const std::wstring& instanceId) {
         if (!ok) LOGW("hidhide: restart of %ls failed (%lu)", id, GetLastError());
         SP_DEVINSTALL_PARAMS_W dp{}; dp.cbSize = sizeof dp;   // Windows reports success but postpones the restart while a program holds the device open
         if (ok && SetupDiGetDeviceInstallParamsW(set, &dd, &dp) && (dp.Flags & (DI_NEEDREBOOT | DI_NEEDRESTART)))
-            LOGW("hidhide: restart of %ls postponed by Windows: a program still holds it open (if that is Steam, restart Steam once)", id);
+            LOGW("hidhide: restart of %ls postponed by Windows: a program still holds it open (Event Viewer > System > Kernel-PnP 225 names it; if it is Steam, restart Steam once)", id);
         break;
     }
     SetupDiDestroyDeviceInfoList(set);
@@ -51,6 +52,7 @@ inline bool RestartDevNode(const std::wstring& instanceId) {
 
 class HidHide {
 public:
+    ~HidHide() { if (replugThread_.joinable()) replugThread_.join(); }
     bool Locate(const std::string& override) {
         std::wstring p = Widen(override);
         if (p.empty()) {
@@ -108,7 +110,7 @@ public:
         hidden_.insert(hidden_.end(), fresh.begin(), fresh.end());
         if (cloaked_) { LOGI("hidhide: %zu new Xbox node(s) hidden", fresh.size()); Replug(fresh); }   // someone may have opened it already
     }
-    void WatchNodes() { watchUntil_ = GetTickCount64() + 15000; }                        // the controller (re)appeared or was re-plugged
+    void WatchNodes() { watchUntil_ = GetTickCount64() + 20000; }                        // the controller (re)appeared or was re-plugged
     void Tick() { if (cloaked_ && GetTickCount64() < watchUntil_) HideNodes(); }
 
     void Prepare() {   // application list and nodes; the cloak itself is switched separately
@@ -176,11 +178,24 @@ private:
     static bool Contains(const std::vector<std::wstring>& v, const std::wstring& s) { for (auto& x : v) if (_wcsicmp(x.c_str(), s.c_str()) == 0) return true; return false; }
 
     // Re-plug nodes so that programs holding them must re-open them through the filter. A restart may enumerate the pad as a new instance.
+    // Done in the background: when a program refuses to let go of the pad, Windows waits more than 5 s before it gives up, and input
+    // routing and the tray menu must not stand still for that long.
     void Replug(const std::vector<std::wstring>& ids) {
-        bool usb = false;
-        for (auto& id : ids) if (id.rfind(L"USB\\", 0) == 0) { usb = true; RestartDevNode(id); }
-        if (!usb) for (auto& id : ids) RestartDevNode(id);   // USB nodes take their HID children along
         WatchNodes();
+        std::lock_guard<std::mutex> g(replugMutex_);
+        for (auto& id : ids) if (!Contains(replugIds_, id)) replugIds_.push_back(id);
+        if (replugBusy_ || replugIds_.empty()) return;   // a running thread picks them up
+        if (replugThread_.joinable()) replugThread_.join();
+        replugBusy_ = true;
+        replugThread_ = std::thread([this] {
+            for (;;) {
+                std::vector<std::wstring> now;
+                { std::lock_guard<std::mutex> g(replugMutex_); if (replugIds_.empty()) { replugBusy_ = false; return; } now.swap(replugIds_); }
+                bool usb = false;
+                for (auto& id : now) if (id.rfind(L"USB\\", 0) == 0) { usb = true; RestartDevNode(id); }
+                if (!usb) for (auto& id : now) RestartDevNode(id);   // USB nodes take their HID children along
+            }
+        });
     }
 
     // Run HidHideCLI without a window; out (optional) receives what it prints.
@@ -223,6 +238,7 @@ private:
     std::wstring cli_; bool available_ = false, cloaked_ = false, cloakKnown_ = false;
     bool inverseActive_ = false, appsKnown_ = false; uint64_t retryTick_ = 0, watchUntil_ = 0;
     std::vector<std::wstring> hidden_, extraApps_, steamApps_;
+    std::thread replugThread_; std::mutex replugMutex_; std::vector<std::wstring> replugIds_; bool replugBusy_ = false;
 };
 
 } // namespace onepad
