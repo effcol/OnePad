@@ -83,6 +83,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 ### 설정
 
 `%LOCALAPPDATA%\OnePad\onepad.ini`. 자주 쓰는 항목(패드 모드, 민감도, 스크롤 속도, 햅틱, 자이로, Deck 에뮬 켜기/끄기)은 트레이 메뉴에서 바꿀 수 있습니다.
+- 언어: 트레이 → **Language / 언어**(자동 / English / 한국어). ini에서는 `[general] language=auto | en | ko`. `auto`는 Windows 표시 언어를 따르며(한국어면 한국어, 그 밖은 영어), `onepad.ini`의 주석도 같은 언어로 바뀝니다.
 - 기본 `[hidhide] mode=inverse`에서는 Steam을 거치지 않는 모든 프로그램이 실제 패드를 직접 읽으므로 따로 등록할 것이 없습니다. 지연이 중요한 에뮬레이터(Ryujinx 등)는 **Steam 밖에서 바로가기로 실행**하면 가장 빠릅니다. Steam에서 띄우면 Steam Input의 가상 패드를 거치므로 지연이 조금 늘고, 그래도 Steam에서 띄우고 싶다면 그 게임의 Steam 입력을 끄세요(라이브러리 → 게임 → 관리 → 컨트롤러 설정).
 - `mode=always`(모든 앱에서 숨김)를 쓸 때만 `direct_apps=D:\Ryujinx\Ryujinx.exe`처럼 예외 앱을 적습니다(여러 개는 `;`, OnePad 재시작 필요).
 전체 키 설명은 [docs/설계-설정.md](docs/설계-설정.md), 재설치 절차와 함정 모음은 [docs/재설치-가이드.md](docs/재설치-가이드.md)에 있습니다.
@@ -191,6 +192,7 @@ Requirements: Windows 11, abxylute 3D One (controller VID 2993 / PID 0012), Stea
 ### Configuration
 
 `%LOCALAPPDATA%\OnePad\onepad.ini`. The tray menu covers the common options (pad modes, sensitivity, scroll speed, haptics, gyro, Deck emulation on/off).
+- Language: tray → **Language / 언어** (auto / English / 한국어), or `[general] language=auto | en | ko` in the ini. `auto` follows the Windows display language (Korean → Korean, anything else → English). The comments in `onepad.ini` switch with it, so the file documents every key in your language.
 - With the default `[hidhide] mode=inverse` every program outside Steam reads the real pad directly, so nothing needs registering. Latency-sensitive emulators (Ryujinx etc.) are fastest when **launched outside Steam** from their own shortcut. Launching them from Steam routes input through Steam Input's virtual pad (a little slower); if you still want that, disable Steam Input for that game (library → game → Manage → Controller settings).
 - Only with `mode=always` (hidden from every app) do you list exceptions as `direct_apps=D:\Ryujinx\Ryujinx.exe` (separate several with `;`, restart OnePad).
 Full key reference (Korean): [docs/설계-설정.md](docs/설계-설정.md). Reinstall guide and pitfalls (Korean): [docs/재설치-가이드.md](docs/재설치-가이드.md).

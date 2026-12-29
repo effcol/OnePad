@@ -19,7 +19,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     STARTUPINFOW si{}; si.cb = sizeof si; PROCESS_INFORMATION pi{};
     std::wstring buf = cmd;
     if (!CreateProcessW(exe.c_str(), &buf[0], nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &si, &pi)) {
-        MessageBoxW(nullptr, (L"azahar.exe 실행 실패:\n" + exe).c_str(), L"azahar-launch", MB_ICONERROR);
+        MessageBoxW(nullptr, (L"azahar.exe 실행 실패 / could not be started:\n" + exe).c_str(), L"azahar-launch", MB_ICONERROR);
         return 1;
     }
     CloseHandle(pi.hThread); CloseHandle(pi.hProcess);

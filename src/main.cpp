@@ -24,7 +24,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_DECK = 700, ID_DECK_STATUS = 701, ID_AUTOSTART = 710, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_DECK = 700, ID_DECK_STATUS = 701, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -37,8 +37,9 @@ public:
         bool console = args.find("--console") != std::string::npos;
         if (console) { AllocConsole(); FILE* f; freopen_s(&f, "CONOUT$", "w", stdout); Log::I().SetConsole(true); }
         LOGI("==== OnePad start (elevated=%d) args='%s'", IsElevated() ? 1 : 0, args.c_str());
+        SetUiLang(Lower(IniGet(ReadIni(cfgPath_), "general", "language", "auto")));   // first: message boxes may follow right away
         if (args.find("--config") != std::string::npos) { EnsureConfig(); ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return 0; }
-        if (!vendor_.Load()) { MessageBoxW(nullptr, L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"OnePad", MB_ICONERROR); return 1; }
+        if (!vendor_.Load()) { MessageBoxW(nullptr, Tr(L"sapjoyapis.dll 을 불러올 수 없습니다. bin 폴더에 DLL이 있어야 합니다.", L"Cannot load sapjoyapis.dll. The DLL must be in the bin folder."), L"OnePad", MB_ICONERROR); return 1; }
         if (args.find("--restore") != std::string::npos) { RestoreOnly(); return 0; }
         if (args.find("--uninstall") != std::string::npos) {   // stop a running instance, drop the logon task, restore the controller
             HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, L"Local\\OnePad.Stop"); if (ev) { SetEvent(ev); CloseHandle(ev); Sleep(4000); }
@@ -54,7 +55,7 @@ public:
         if (GetLastError() == ERROR_ALREADY_EXISTS) {
             if (mutex) CloseHandle(mutex);   // do not keep the running instance's mutex alive from here
             LOGW("already running");
-            MessageBoxW(nullptr, L"OnePad 가 이미 실행 중입니다. (트레이 아이콘 확인)", L"OnePad", MB_ICONINFORMATION | MB_TOPMOST);
+            MessageBoxW(nullptr, Tr(L"OnePad 가 이미 실행 중입니다. (트레이 아이콘 확인)", L"OnePad is already running (see the tray icon)."), L"OnePad", MB_ICONINFORMATION | MB_TOPMOST);
             return 0;
         }
         (void)mutex;
@@ -62,6 +63,7 @@ public:
 
         EnsureConfig();
         LoadConfig(cfgPath_, cfg_);
+        RefreshConfigComments();
         engine_.SetConfig(cfg_);
         ApplyEnabled();
         engine_.onApplyNeeded = [this] { PostMessageW(hwnd_, WM_APPLY, 0, 0); };
@@ -142,6 +144,13 @@ private:
 
     void EnsureConfig() { if (GetFileAttributesW(cfgPath_.c_str()) == INVALID_FILE_ATTRIBUTES) { SaveConfig(cfgPath_, Config()); LOGI("default config written: %ls", cfgPath_.c_str()); } }
 
+    // An ini without the language key comes from the installer or an older version, with Korean comments: write it once in the UI language.
+    void RefreshConfigComments() {
+        IniData d = ReadIni(cfgPath_);
+        if (d.empty() || !IniGet(d, "general", "language", "").empty()) return;   // unreadable (never overwrite it) or already done
+        SaveConfig(cfgPath_, cfg_); LOGI("config: rewritten once with comments in the UI language");
+    }
+
     void AddTray(HINSTANCE hinst) {
         taskbarCreated_ = RegisterWindowMessageW(L"TaskbarCreated");
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP; n.uCallbackMessage = WM_TRAY;
@@ -155,8 +164,8 @@ private:
         if (!trayAdded_) return;
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_TIP;
         std::wstring tip = L"OnePad - ";
-        tip += !cfg_.enabled ? L"비활성" : !engine_.DevicePresent() ? L"컨트롤러 없음" : deckClaimed_ ? L"Steam이 Deck 컨트롤러 점유 중" : L"동작 중";
-        if (cfg_.deck.enabled) tip += usbip_.Attached() ? L"\nDeck 에뮬: 연결됨" : L"\nDeck 에뮬: 미연결";
+        tip += !cfg_.enabled ? Tr(L"비활성", L"disabled") : !engine_.DevicePresent() ? Tr(L"컨트롤러 없음", L"no controller") : deckClaimed_ ? Tr(L"Steam이 Deck 컨트롤러 점유 중", L"Steam is using the Deck controller") : Tr(L"동작 중", L"running");
+        if (cfg_.deck.enabled) tip += usbip_.Attached() ? Tr(L"\nDeck 에뮬: 연결됨", L"\nDeck emulation: connected") : Tr(L"\nDeck 에뮬: 미연결", L"\nDeck emulation: not connected");
         if (cfg_.enabled && engine_.DevicePresent()) { tip += L"\nR: " + Widen(PadModeName(engine_.EffectiveMode(true))) + L"  L: " + Widen(PadModeName(engine_.EffectiveMode(false))); }
         wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
     }
@@ -164,9 +173,9 @@ private:
 
     static const wchar_t* PadModeLabel(PadMode m) {
         switch (m) {
-            case PadMode::Mouse: return L"마우스 (터치패드)"; case PadMode::Scroll: return L"스크롤"; case PadMode::DPad: return L"D패드 (키)";
-            case PadMode::NativeTouchpad: return L"펌웨어: 터치패드 (Windows 포인터)"; case PadMode::NativeWheel: return L"펌웨어: 휠";
-            case PadMode::NativeLeftStick: return L"펌웨어: 왼쪽 스틱"; case PadMode::NativeRightStick: return L"펌웨어: 오른쪽 스틱"; case PadMode::Off: return L"끔";
+            case PadMode::Mouse: return Tr(L"마우스 (터치패드)", L"Mouse (trackpad)"); case PadMode::Scroll: return Tr(L"스크롤", L"Scroll"); case PadMode::DPad: return Tr(L"D패드 (키)", L"D-pad (keys)");
+            case PadMode::NativeTouchpad: return Tr(L"펌웨어: 터치패드 (Windows 포인터)", L"Firmware: touchpad (Windows pointer)"); case PadMode::NativeWheel: return Tr(L"펌웨어: 휠", L"Firmware: wheel");
+            case PadMode::NativeLeftStick: return Tr(L"펌웨어: 왼쪽 스틱", L"Firmware: left stick"); case PadMode::NativeRightStick: return Tr(L"펌웨어: 오른쪽 스틱", L"Firmware: right stick"); case PadMode::Off: return Tr(L"끔", L"Off");
         }
         return L"?";
     }
@@ -174,18 +183,18 @@ private:
         HMENU m = CreatePopupMenu();
         for (int i = 0; i < 8; i++) AppendMenuW(m, MF_STRING | (pc.mode == (PadMode)i ? MF_CHECKED : 0), base + i, PadModeLabel((PadMode)i));
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-        for (int i = 0; i < 8; i++) AppendMenuW(m, MF_STRING | (pc.shiftMode == (PadMode)i ? MF_CHECKED : 0), base + 10 + i, (std::wstring(L"시프트: ") + PadModeLabel((PadMode)i)).c_str());
+        for (int i = 0; i < 8; i++) AppendMenuW(m, MF_STRING | (pc.shiftMode == (PadMode)i ? MF_CHECKED : 0), base + 10 + i, (std::wstring(Tr(L"시프트: ", L"Shift: ")) + PadModeLabel((PadMode)i)).c_str());
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
         // 2026-11-07: re-centred on the value in use (0.8 = "보통"); the user wanted room below it.
         static const double sens[] = {0.4, 0.5, 0.65, 0.8, 1.0, 1.2, 1.6};
         static const int steps[] = {80, 64, 50, 40, 32, 25, 20};   // scroll mode: pad units per wheel notch (40 = "보통", bigger = slower)
-        static const wchar_t* sensName[] = {L"가장 느림", L"매우 느림", L"느림", L"보통", L"빠름", L"매우 빠름", L"최대"};
+        const wchar_t* sensName[] = {Tr(L"가장 느림", L"slowest"), Tr(L"매우 느림", L"very slow"), Tr(L"느림", L"slow"), Tr(L"보통", L"normal"), Tr(L"빠름", L"fast"), Tr(L"매우 빠름", L"very fast"), Tr(L"최대", L"fastest")};
         bool scroll = pc.mode == PadMode::Scroll;   // scroll ignores `sensitivity`; its speed is scroll_step
         for (int i = 0; i < 7; i++) {
             wchar_t lbl[64];
-            const wchar_t* def = (scroll ? steps[i] == 50 : std::fabs(sens[i] - 0.8) < 0.01) ? L" — 기본" : L"";   // defaults chosen 2026-11-07
-            if (scroll) swprintf(lbl, 64, L"스크롤 속도: %s (step %d)%s", sensName[i], steps[i], def);
-            else swprintf(lbl, 64, L"민감도: %s (%.2f)%s", sensName[i], sens[i], def);
+            const wchar_t* def = (scroll ? steps[i] == 50 : std::fabs(sens[i] - 0.8) < 0.01) ? Tr(L" — 기본", L" — default") : L"";   // defaults chosen 2026-11-07
+            if (scroll) swprintf(lbl, 64, Tr(L"스크롤 속도: %s (step %d)%s", L"Scroll speed: %s (step %d)%s"), sensName[i], steps[i], def);
+            else swprintf(lbl, 64, Tr(L"민감도: %s (%.2f)%s", L"Sensitivity: %s (%.2f)%s"), sensName[i], sens[i], def);
             bool on = scroll ? pc.scrollStep == steps[i] : std::fabs(pc.sensitivity - sens[i]) < 0.05;
             AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), base + 20 + i, lbl);
         }
@@ -193,41 +202,46 @@ private:
     }
     void ShowMenu() {
         HMENU menu = CreatePopupMenu();
-        std::wstring status = engine_.DevicePresent() ? (L"컨트롤러 연결됨  펌웨어 " + Widen(vendor_.Version(SapRight))) : L"컨트롤러 없음";
+        std::wstring status = engine_.DevicePresent() ? (Tr(L"컨트롤러 연결됨  펌웨어 ", L"Controller connected  firmware ") + Widen(vendor_.Version(SapRight))) : Tr(L"컨트롤러 없음", L"No controller");
         AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_STATUS, status.c_str());
-        AppendMenuW(menu, MF_STRING | (cfg_.enabled ? MF_CHECKED : 0), ID_ENABLED, L"활성");
+        AppendMenuW(menu, MF_STRING | (cfg_.enabled ? MF_CHECKED : 0), ID_ENABLED, Tr(L"활성", L"Enabled"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)PadMenu(ID_PAD_R, cfg_.right), L"오른쪽 패드");
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)PadMenu(ID_PAD_L, cfg_.left), L"왼쪽 패드");
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)PadMenu(ID_PAD_R, cfg_.right), Tr(L"오른쪽 패드", L"Right pad"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)PadMenu(ID_PAD_L, cfg_.left), Tr(L"왼쪽 패드", L"Left pad"));
         HMENU hap = CreatePopupMenu();
-        AppendMenuW(hap, MF_STRING | (cfg_.right.haptics ? MF_CHECKED : 0), ID_HAPTIC_R, L"오른쪽 패드 진동");
-        AppendMenuW(hap, MF_STRING | (cfg_.left.haptics ? MF_CHECKED : 0), ID_HAPTIC_L, L"왼쪽 패드 진동");
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)hap, L"패드 진동 (햅틱)");
+        AppendMenuW(hap, MF_STRING | (cfg_.right.haptics ? MF_CHECKED : 0), ID_HAPTIC_R, Tr(L"오른쪽 패드 진동", L"Right pad vibration"));
+        AppendMenuW(hap, MF_STRING | (cfg_.left.haptics ? MF_CHECKED : 0), ID_HAPTIC_L, Tr(L"왼쪽 패드 진동", L"Left pad vibration"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)hap, Tr(L"패드 진동 (햅틱)", L"Pad vibration (haptics)"));
         HMENU gy = CreatePopupMenu();
         bool off = cfg_.gyro.mode == GyroMode::Off;
-        AppendMenuW(gy, MF_STRING | (off ? MF_CHECKED : 0), ID_GYRO + 0, L"끔");
-        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Always ? MF_CHECKED : 0), ID_GYRO + 1, L"마우스: 항상");
-        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Grip ? MF_CHECKED : 0), ID_GYRO + 2, L"마우스: 백버튼(L4/R4, gyro_hold) 누르는 동안");
-        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::RightTouch ? MF_CHECKED : 0), ID_GYRO + 3, L"마우스: 오른쪽 패드 터치 중");
-        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Toggle ? MF_CHECKED : 0), ID_GYRO + 4, L"마우스: 토글(gyro_toggle 백버튼)");
+        AppendMenuW(gy, MF_STRING | (off ? MF_CHECKED : 0), ID_GYRO + 0, Tr(L"끔", L"Off"));
+        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Always ? MF_CHECKED : 0), ID_GYRO + 1, Tr(L"마우스: 항상", L"Mouse: always"));
+        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Grip ? MF_CHECKED : 0), ID_GYRO + 2, Tr(L"마우스: 백버튼(L4/R4, gyro_hold) 누르는 동안", L"Mouse: while a back button is held (L4/R4 set to gyro_hold)"));
+        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::RightTouch ? MF_CHECKED : 0), ID_GYRO + 3, Tr(L"마우스: 오른쪽 패드 터치 중", L"Mouse: while the right pad is touched"));
+        AppendMenuW(gy, MF_STRING | (!off && cfg_.gyro.activate == GyroActivate::Toggle ? MF_CHECKED : 0), ID_GYRO + 4, Tr(L"마우스: 토글(gyro_toggle 백버튼)", L"Mouse: toggle (back button set to gyro_toggle)"));
         AppendMenuW(gy, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? L"자이로 보정 중..." : L"자이로 보정 (기기를 가만히 두고 2초)");
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, L"자이로");
+        AppendMenuW(gy, MF_STRING, ID_GYRO_CAL, engine_.Calibrating() ? Tr(L"자이로 보정 중...", L"Calibrating gyro...") : Tr(L"자이로 보정 (기기를 가만히 두고 2초)", L"Calibrate gyro (keep the device still for 2 seconds)"));
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)gy, Tr(L"자이로", L"Gyro"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, L"Steam Deck 컨트롤러 에뮬레이션");
+        AppendMenuW(menu, MF_STRING | (cfg_.deck.enabled ? MF_CHECKED : 0), ID_DECK, Tr(L"Steam Deck 컨트롤러 에뮬레이션", L"Steam Deck controller emulation"));
         if (cfg_.deck.enabled) {
-            std::wstring ds = usbip_.Attached() ? (deckClaimed_ ? L"   상태: Steam 점유 중 (변환 정지)" : L"   상태: 연결됨, 변환 동작 중") : L"   상태: 가상 장치 미연결 (usbip-win2 설치/attach 필요)";
+            std::wstring ds = usbip_.Attached() ? (deckClaimed_ ? Tr(L"   상태: Steam 점유 중 (변환 정지)", L"   Status: in use by Steam (translation paused)") : Tr(L"   상태: 연결됨, 변환 동작 중", L"   Status: connected, translation active")) : Tr(L"   상태: 가상 장치 미연결 (usbip-win2 설치/attach 필요)", L"   Status: virtual controller not connected (usbip-win2 installed / attached?)");
             AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS, ds.c_str());
-            AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hidhide_.Available() ? (hidhide_.Cloaked() ? L"   HidHide: 실제 Xbox 패드 숨김 중" : L"   HidHide: 실제 Xbox 패드 보임") : L"   HidHide 미설치 (Steam에서 패드 중복)");
+            AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_DECK_STATUS + 1, hidhide_.Available() ? (hidhide_.Cloaked() ? Tr(L"   HidHide: 실제 Xbox 패드 숨김 중", L"   HidHide: real Xbox pad hidden") : Tr(L"   HidHide: 실제 Xbox 패드 보임", L"   HidHide: real Xbox pad visible")) : Tr(L"   HidHide 미설치 (Steam에서 패드 중복)", L"   HidHide not installed (Steam will see the pad twice)"));
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, L"설정 파일 열기");
-        AppendMenuW(menu, MF_STRING, ID_RELOAD, L"설정 다시 읽기");
-        AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, L"로그 열기");
-        AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, L"펌웨어 설정 원복 (패드를 공장 동작으로)");
-        AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, L"로그온 시 자동 시작");
+        AppendMenuW(menu, MF_STRING, ID_OPEN_CFG, Tr(L"설정 파일 열기", L"Open settings file"));
+        AppendMenuW(menu, MF_STRING, ID_RELOAD, Tr(L"설정 다시 읽기", L"Reload settings"));
+        AppendMenuW(menu, MF_STRING, ID_OPEN_LOG, Tr(L"로그 열기", L"Open log"));
+        AppendMenuW(menu, MF_STRING, ID_RESTORE_FW, Tr(L"펌웨어 설정 원복 (패드를 공장 동작으로)", L"Restore firmware settings (pads back to factory behaviour)"));
+        AppendMenuW(menu, MF_STRING | (autostartOn_ ? MF_CHECKED : 0), ID_AUTOSTART, Tr(L"로그온 시 자동 시작", L"Start at logon"));
+        HMENU lang = CreatePopupMenu();   // bilingual label and native names: can be found from either language
+        AppendMenuW(lang, MF_STRING | (cfg_.language != "en" && cfg_.language != "ko" ? MF_CHECKED : 0), ID_LANG + 0, Tr(L"자동 (Windows 언어)", L"Auto (Windows language)"));
+        AppendMenuW(lang, MF_STRING | (cfg_.language == "en" ? MF_CHECKED : 0), ID_LANG + 1, L"English");
+        AppendMenuW(lang, MF_STRING | (cfg_.language == "ko" ? MF_CHECKED : 0), ID_LANG + 2, L"한국어");
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)lang, L"Language / 언어");
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, ID_EXIT, L"종료");
+        AppendMenuW(menu, MF_STRING, ID_EXIT, Tr(L"종료", L"Exit"));
         POINT pt; GetCursorPos(&pt); SetForegroundWindow(hwnd_);
         TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, pt.x, pt.y, 0, hwnd_, nullptr);
         PostMessageW(hwnd_, WM_NULL, 0, 0);
@@ -240,6 +254,11 @@ private:
         if (id == ID_AUTOSTART) {
             cfg_.autostart = !autostartOn_; SaveConfig(cfgPath_, cfg_);
             autostartOn_ = cfg_.autostart ? Autostart::Install() : (Autostart::Uninstall(), false);
+            return;
+        }
+        if (id >= ID_LANG && id <= ID_LANG + 2) {
+            cfg_.language = id == ID_LANG + 1 ? "en" : id == ID_LANG + 2 ? "ko" : "auto";
+            SetUiLang(cfg_.language); SaveConfig(cfgPath_, cfg_); UpdateTip();   // saving also switches the comments in onepad.ini
             return;
         }
         if (id >= ID_PAD_R && id < ID_PAD_R + 8) cfg_.right.mode = (PadMode)(id - ID_PAD_R);
@@ -260,7 +279,7 @@ private:
         else if (id == ID_GYRO_CAL) { engine_.RequestCalibration(); return; }
         else if (id == ID_OPEN_CFG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", cfgPath_.c_str(), nullptr, SW_SHOW); return; }
         else if (id == ID_OPEN_LOG) { ShellExecuteW(nullptr, L"open", L"notepad.exe", (dataDir_ + L"onepad.log").c_str(), nullptr, SW_SHOW); return; }
-        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; }
+        else if (id == ID_RELOAD) { Config c; LoadConfig(cfgPath_, c); c.gyro.bias[0][0] = c.gyro.bias[0][0]; cfg_ = c; SetUiLang(cfg_.language); }
         else if (id == ID_RESTORE_FW) { RestoreFirmware(); return; }
         else return;
         SaveConfig(cfgPath_, cfg_);
