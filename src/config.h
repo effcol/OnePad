@@ -70,6 +70,8 @@ struct PadConfig {
     TapAction tap = TapAction::Left;
     int tapMs = 180;
     int tapDist = 24;
+    TapAction hold = TapAction::None;      // finger resting still for holdMs: this click (right pad: right click)
+    int holdMs = 500;
     bool tapDrag = false;                  // tap, then touch again and hold -> left button held until lift (off: misfires without a real pad button)
     int scrollStep = 50;                   // pad units per wheel notch
     bool scrollInvert = false;
@@ -150,7 +152,7 @@ struct Config {
 
     Config() {
         left.mode = PadMode::Scroll; left.flipX = true; left.flipY = true;
-        right.mode = PadMode::Mouse;
+        right.mode = PadMode::Mouse; right.hold = TapAction::Right;
         gripLeft.kind = GripKind::MouseButton; gripLeft.mouseButton = 1; gripLeft.bit = 0x10;
         gripRight.kind = GripKind::MouseButton; gripRight.mouseButton = 2; gripRight.bit = 0x80;
     }
@@ -223,8 +225,11 @@ inline void LoadPad(const IniData& d, const std::string& sec, PadConfig& p) {
     p.flipX = IniGetB(d, sec, "flip_x", p.flipX);
     p.flipY = IniGetB(d, sec, "flip_y", p.flipY);
     p.flickMin = IniGetD(d, sec, "flick_min", p.flickMin);
-    std::string tap = Lower(IniGet(d, sec, "tap", TapName(p.tap)));
-    p.tap = tap == "left" ? TapAction::Left : tap == "right" ? TapAction::Right : tap == "middle" ? TapAction::Middle : TapAction::None;
+    auto action = [&](const char* key, TapAction def) {
+        std::string t = Lower(IniGet(d, sec, key, TapName(def)));
+        return t == "left" ? TapAction::Left : t == "right" ? TapAction::Right : t == "middle" ? TapAction::Middle : TapAction::None;
+    };
+    p.tap = action("tap", p.tap); p.hold = action("hold", p.hold); p.holdMs = std::max(200, IniGetI(d, sec, "hold_ms", p.holdMs));
     p.tapMs = IniGetI(d, sec, "tap_ms", p.tapMs);
     p.tapDist = IniGetI(d, sec, "tap_dist", p.tapDist);
     p.tapDrag = IniGetB(d, sec, "tap_drag", p.tapDrag);
@@ -338,6 +343,9 @@ inline void WritePad(IniWriter& w, const char* name, const PadConfig& p) {
     w.Set("tap", TapName(p.tap));
     w.Set("tap_ms", p.tapMs);
     w.Set("tap_dist", p.tapDist);
+    w.Note("길게 누르기: 손가락을 움직이지 않고 hold_ms 동안 대고 있으면 이 클릭 (left | right | middle | none)", "long press: finger resting still for hold_ms = this click (left | right | middle | none)");
+    w.Set("hold", TapName(p.hold));
+    w.Set("hold_ms", p.holdMs);
     w.Note("탭 직후 다시 대고 끌면 왼쪽 버튼 유지(드래그)", "tap, then touch again and move = left button held (drag)");
     w.Set("tap_drag", p.tapDrag);
     w.Note("scroll 모드", "scroll mode (scroll_step: pad units per wheel notch, bigger = slower)");

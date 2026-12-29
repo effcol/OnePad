@@ -239,6 +239,10 @@ private:
             bool on = scroll ? pc.scrollStep == steps[i] : std::fabs(pc.sensitivity - sens[i]) < 0.05;
             AppendMenuW(m, MF_STRING | (on ? MF_CHECKED : 0), base + 20 + i, lbl);
         }
+        if (pc.mode == PadMode::Mouse) {
+            AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+            AppendMenuW(m, MF_STRING | (pc.hold != TapAction::None ? MF_CHECKED : 0), base + 30, Tr(L"길게 누르기 = 오른쪽 클릭", L"Long press = right click"));
+        }
         return m;
     }
     void ShowMenu() {
@@ -381,6 +385,7 @@ private:
             if (pc.mode == PadMode::Scroll) pc.scrollStep = steps[i]; else pc.sensitivity = sens[i];
         }
 
+        else if (id == ID_PAD_R + 30 || id == ID_PAD_L + 30) { PadConfig& pc = id == ID_PAD_R + 30 ? cfg_.right : cfg_.left; pc.hold = pc.hold == TapAction::None ? TapAction::Right : TapAction::None; }
         else if (id == ID_DESKTOP_STEAM) cfg_.deck.padsToSteam = cfg_.deck.buttonsToSteam = DesktopToSteam() ? "games_only" : "always";
         else if (id == ID_HAPTIC_R) cfg_.right.haptics = !cfg_.right.haptics;
         else if (id == ID_HAPTIC_L) cfg_.left.haptics = !cfg_.left.haptics;
