@@ -24,7 +24,7 @@ const UINT ID_TIMER = 1;
 
 enum MenuId {
     ID_ENABLED = 1, ID_PAD_R = 100, ID_PAD_L = 200, ID_HAPTIC_R = 300, ID_HAPTIC_L = 301,
-    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
+    ID_GYRO = 400, ID_GYRO_CAL = 420, ID_OPEN_CFG = 500, ID_RELOAD = 501, ID_OPEN_LOG = 502, ID_RESTORE_FW = 503, ID_STATUS = 600, ID_BATTERY = 601, ID_DECK = 700, ID_DECK_STATUS = 701, ID_DESKTOP_STEAM = 705, ID_AUTOSTART = 710, ID_LANG = 720, ID_EXIT = 999
 };
 
 struct FirmwareBackup { bool valid = false; uint8_t tpMode[2] = {1, 1}; bool tpOn[2] = {true, true}; uint8_t keymap[2][2] = {{28, 32}, {28, 32}}; };
@@ -162,12 +162,27 @@ private:
         LOGI("tray icon %s (icon=%p)", ok ? "added" : "FAILED", n.hIcon);
         UpdateTip();
     }
+    // Each half has its own battery; level in percent, as the vendor SDK delivers it. Empty while neither half reports one.
+    std::wstring BatteryText() {
+        uint32_t b = battery_; int l = b & 0xFF, r = (b >> 16) & 0xFF;
+        if (!engine_.DevicePresent() || (!l && !r)) return L"";
+        auto pct = [](int v) { return v >= 1 && v <= 100 ? std::to_wstring(v) + L"%" : std::wstring(L"?"); };
+        return std::wstring(Tr(L"배터리: 왼쪽 ", L"Battery: left ")) + pct(l) + Tr(L", 오른쪽 ", L", right ") + pct(r);
+    }
+    void LogBattery() {   // on change, at most once a minute (the status byte is not documented: keep the raw values for reference)
+        uint32_t b = battery_; uint64_t now = GetTickCount64();
+        if (b == batteryLogged_ || now < batteryLogTick_ || !engine_.DevicePresent()) return;
+        batteryLogged_ = b; batteryLogTick_ = now + 60000;
+        LOGI("battery: left level=%u status=%u, right level=%u status=%u", b & 0xFF, (b >> 8) & 0xFF, (b >> 16) & 0xFF, b >> 24);
+    }
     void UpdateTip() {
+        LogBattery();
         if (!trayAdded_) return;
         NOTIFYICONDATAW n{}; n.cbSize = sizeof n; n.hWnd = hwnd_; n.uID = 1; n.uFlags = NIF_TIP;
         std::wstring tip = L"OnePad - ";
         tip += !cfg_.enabled ? Tr(L"비활성", L"disabled") : !engine_.DevicePresent() ? Tr(L"컨트롤러 없음", L"no controller") : deckClaimed_ ? Tr(L"Steam이 Deck 컨트롤러 점유 중", L"Steam is using the Deck controller") : Tr(L"동작 중", L"running");
         if (cfg_.deck.enabled) tip += usbip_.Attached() ? Tr(L"\nDeck 에뮬: 연결됨", L"\nDeck emulation: connected") : Tr(L"\nDeck 에뮬: 미연결", L"\nDeck emulation: not connected");
+        std::wstring bat = BatteryText(); if (!bat.empty()) tip += L"\n" + bat;
         if (cfg_.enabled && engine_.DevicePresent()) { tip += L"\nR: " + Widen(PadModeName(engine_.EffectiveMode(true))) + L"  L: " + Widen(PadModeName(engine_.EffectiveMode(false))); }
         wcsncpy_s(n.szTip, tip.c_str(), _TRUNCATE); Shell_NotifyIconW(NIM_MODIFY, &n);
     }
@@ -216,6 +231,7 @@ private:
         HMENU menu = CreatePopupMenu();
         std::wstring status = engine_.DevicePresent() ? (Tr(L"컨트롤러 연결됨  펌웨어 ", L"Controller connected  firmware ") + Widen(vendor_.Version(SapRight))) : Tr(L"컨트롤러 없음", L"No controller");
         AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_STATUS, status.c_str());
+        std::wstring bat = BatteryText(); if (!bat.empty()) AppendMenuW(menu, MF_STRING | MF_DISABLED, ID_BATTERY, bat.c_str());
         AppendMenuW(menu, MF_STRING | (cfg_.enabled ? MF_CHECKED : 0), ID_ENABLED, Tr(L"활성", L"Enabled"));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_POPUP, (UINT_PTR)PadMenu(ID_PAD_R, cfg_.right), Tr(L"오른쪽 패드", L"Right pad"));
@@ -470,6 +486,7 @@ private:
     }
 
     void OnVendorState(const VendorState& s) {
+        battery_ = (uint32_t)(s.lBatteryLevel | s.lBatteryStatus << 8 | s.rBatteryLevel << 16 | s.rBatteryStatus << 24);
         engine_.OnState(s);
         if (deckRunning_) {
             deck_.Update(s, (s.buttons3 & cfg_.gripLeft.bit) != 0, (s.buttons3 & cfg_.gripRight.bit) != 0);
@@ -665,6 +682,7 @@ private:
     Engine engine_{out_};
     Vendor vendor_;
     DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
+    std::atomic<uint32_t> battery_{0}; uint32_t batteryLogged_ = 0; uint64_t batteryLogTick_ = 0;   // left level, left status, right level, right status
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
     bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false, calibrationAsked_ = false;
