@@ -409,6 +409,7 @@ inline bool SaveConfig(const std::wstring& path, const Config& c) {
 
     const GyroConfig& g = c.gyro;
     w.Section("gyro");
+    w.Note("자이로 마우스: 자이로로 마우스 포인터를 움직임. Steam 자이로와는 별개이며, Steam 자이로는 Steam에서 설정", "gyro mouse: the gyro moves the mouse pointer. This is not Steam's gyro, which is set up in Steam");
     w.text += "; mode: off | mouse\n";
     w.Set("mode", g.mode == GyroMode::Off ? "off" : "mouse");
     w.Note("activate: always | grip (gyro_hold 그립) | right_touch (오른쪽 패드 터치 중) | left_touch | toggle (gyro_toggle 그립)",
