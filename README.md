@@ -47,7 +47,7 @@ Steam 밖(데스크톱, 일반 프로그램)에서는 터치패드가 마우스,
 | **Steam 게임·Big Picture 중 자동 전환**: Steam(비Steam 항목 포함)으로 게임을 띄우거나 Big Picture가 앞에 있으면 그 동안만 실제 패드를 모든 앱에서 숨겨 게임이 Steam Input 가상 패드 하나만 보게 함(입력이 두 곳에서 들어가는 문제 방지). 게임이나 Big Picture가 끝나면 몇 초 안에 직접 읽기 상태로 복귀 | ✅ |
 | 숨김 모드 선택(`[hidhide] mode`): `inverse`(기본, 위) / `always`(모든 앱에서 숨김, Steam 게임은 Steam Input 가상 패드만 보임; 예외 앱은 `direct_apps`) / `auto` / `never` | ✅ |
 | 패드별 펌웨어 진동(햅틱) 켜기/끄기, 펌웨어 백버튼 매핑 해제·종료 시 원복 | ✅ |
-| 자이로 → 마우스 (데스크톱, 선택) | ✅ |
+| 자이로 → 마우스 (데스크톱, 선택). 포인터가 흐르면 기기를 내려놓고 트레이 → 자이로 → 보정 | ✅ |
 | 로그온 자동 시작, 트레이 아이콘, 컨트롤러가 없으면 아무것도 하지 않음, 종료 시 펌웨어·장치 원복 | ✅ |
 | Azahar(3DS 에뮬레이터) 교착 우회 실행기 + Steam 라이브러리 등록 | ✅ |
 | 3D One 단축키(선택, AutoHotkey v2 자동 설치): ① AstraDepth3D가 Ctrl+F4를 전역 종료 단축키로 잡아 두는데 geo-11 같은 3D 픽스 도구의 단축키와 겹치면 게임 중 앱이 꺼지므로 Ctrl+F4를 먼저 선점해 차단 ② 다국어 키보드 사용자가 입력 언어 전환(한/영 등)을 오른쪽 Alt 한 키로 하도록 변환 | ✅ |
@@ -158,7 +158,7 @@ Outside Steam (desktop, ordinary programs) the trackpads act as a mouse and the 
 | **Automatic switch while a Steam game runs or Big Picture is in front**: when a game (including a non-Steam shortcut) is launched through Steam, or Big Picture is open in front, the real pad is hidden from every app for the duration so the game sees only Steam Input's virtual pad (no double input); a few seconds after the game or Big Picture is closed the direct-read state returns | ✅ |
 | Hiding mode (`[hidhide] mode`): `inverse` (default, above) / `always` (hidden from every app; Steam games see only Steam Input's virtual pad; exceptions via `direct_apps`) / `auto` / `never` | ✅ |
 | Per-pad firmware haptics on/off; firmware grip mapping unmapped while running and restored on exit | ✅ |
-| Gyro → mouse on the desktop (optional) | ✅ |
+| Gyro → mouse on the desktop (optional). If the pointer drifts: put the device down, tray → Gyro → Calibrate | ✅ |
 | Starts at logon, tray icon, does nothing when the controller is absent, restores firmware and device nodes on exit | ✅ |
 | Deadlock-free launcher for Azahar (3DS emulator) and registration in the Steam library | ✅ |
 | Optional 3D One hotkeys (installs AutoHotkey v2 automatically): ① AstraDepth3D registers Ctrl+F4 as its global quit hotkey, which collides with hotkeys of 3D-fix tools such as geo-11 and kills the app mid-game, so Ctrl+F4 is pre-empted and blocked ② for multilingual keyboards, Right Alt becomes the input-language toggle (Korean/English etc.) | ✅ |

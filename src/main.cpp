@@ -471,8 +471,7 @@ private:
     void OnVendorState(const VendorState& s) {
         engine_.OnState(s);
         if (deckRunning_) {
-            XInputSnapshot x = xinput_.Read(0);
-            deck_.Update(s, x, (s.buttons3 & cfg_.gripLeft.bit) != 0, (s.buttons3 & cfg_.gripRight.bit) != 0);
+            deck_.Update(s, (s.buttons3 & cfg_.gripLeft.bit) != 0, (s.buttons3 & cfg_.gripRight.bit) != 0);
             usbip_.Kick();   // push the new state to Steam immediately instead of at the next pacer tick
         }
     }
@@ -492,7 +491,7 @@ private:
     void StartDeck() {
         if (deckRunning_) return;
         deck_.Configure(cfg_.deck); deck_.SetPadFlip(cfg_.left.flipX, cfg_.left.flipY, cfg_.right.flipX, cfg_.right.flipY);
-        deck_.onRumble = [this](uint16_t l, uint16_t r) { xinput_.Rumble(0, l, r); };
+        deck_.onRumble = [this](uint16_t l, uint16_t r) { rumble_.Set(l, r); };
         deck_.onClaimChanged = [this](bool c) { PostMessageW(hwnd_, WM_DECK, c ? 1 : 0, 0); };
         // Clean up what a previous instance may have left in the vhci: cancel re-attach attempts, plug out stale ports.
         if (cfg_.deck.autoAttach) { RunUsbip(cfg_.deck.stopAttemptsArgs, 8000); RunUsbip(cfg_.deck.detachArgs, 8000); }
@@ -664,7 +663,7 @@ private:
     Output out_;
     Engine engine_{out_};
     Vendor vendor_;
-    DeckDevice deck_; UsbipServer usbip_; XInputReader xinput_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
+    DeckDevice deck_; UsbipServer usbip_; XInputRumble rumble_; bool deckRunning_ = false, deckClaimed_ = false; bool steamRunning_ = false; uint64_t steamCheckTick_ = 0, steamOwnsUntil_ = 0;
     HidHide hidhide_; unsigned cloakTicks_ = 0; uint64_t steamSeenTick_ = 0; bool autostartOn_ = false, keepCloak_ = false, directApp_ = false, deckAttached_ = false, applyRetry_ = false, xboxHidden_ = false, xboxHideFailed_ = false, padsToSteam_ = true, buttonsToSteam_ = true; uint64_t detachDueTick_ = 0;
     FirmwareBackup backup_, lastApplied_;
     bool keymapApplied_ = false, devicePresent_ = false, trayAdded_ = false, shutdown_ = false, calibrationAsked_ = false;
